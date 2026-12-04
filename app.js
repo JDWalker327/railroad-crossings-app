@@ -745,7 +745,12 @@ function openPaywall() {
   paywallStatus.textContent =
     isPlayBilling || isPurchasesSdkAvailable ? "" : PURCHASES_UNAVAILABLE_MESSAGE;
   if (!isPlayBilling && /android/i.test(navigator.userAgent || "")) {
-    paywallStatus.textContent = `Google Play Billing is not available in this app — ${playBillingError || "unknown reason"}.`;
+    // Only the Play-installed app can use Play Billing. A TWA launched from the
+    // Play Store reports an android-app: referrer; a browser tab cannot.
+    const inPlayApp = /^android-app:\/\//.test(document.referrer || "");
+    paywallStatus.textContent = inPlayApp
+      ? `Google Play Billing is not available in this app — ${playBillingError || "unknown reason"}.`
+      : "Play Billing only works inside the Play Store app — open the app from your Play Store install to subscribe.";
   }
   if (paywallEmailInput && !paywallEmailInput.value) {
     paywallEmailInput.value = getStoredUserEmail();
