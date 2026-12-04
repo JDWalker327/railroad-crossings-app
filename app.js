@@ -897,6 +897,29 @@ if (paywallManageBtn) {
   });
 }
 
+// Restore by email: re-attaches this device to the subscription bought with an
+// address (the RevenueCat identity is the email), then reloads so the normal
+// startup path picks the entitlement back up.
+const paywallEmailRestoreBtn = document.getElementById("paywallEmailRestoreBtn");
+if (paywallEmailRestoreBtn) {
+  paywallEmailRestoreBtn.addEventListener("click", () => {
+    const email = (paywallEmailInput?.value || getStoredUserEmail() || "").trim();
+    if (!isValidEmail(email)) {
+      if (paywallEmailInput) {
+        paywallEmailInput.hidden = false;
+        paywallEmailInput.focus();
+      }
+      const emailLabel = document.querySelector('label[for="paywallEmailInput"]');
+      if (emailLabel) emailLabel.hidden = false;
+      paywallStatus.textContent =
+        "Enter the email you subscribed with, then tap Restore with your email again.";
+      return;
+    }
+    persistUserEmail(email);
+    window.location.reload();
+  });
+}
+
 paywallRestoreBtn.addEventListener("click", async () => {
   paywallStatus.textContent = "Restoring…";
   paywallRestoreBtn.disabled = true;
