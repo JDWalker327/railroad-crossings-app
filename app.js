@@ -196,6 +196,16 @@ function getIsPro() {
 // of the web/Stripe checkout. Play handles the account and the 14-day free
 // trial offer defined in the Play Console.
 const PLAY_PRODUCT_ID = "railroad_premium_monthly";
+const PLAY_BASE_PLAN_ID = "monthly-auto-renew";
+const PLAY_OFFER_ID = "free-trial-2w";
+// Play subscriptions are hierarchical (subscription → base plan → offer) and
+// getDetails only accepts the forms Play actually knows about, so try the
+// most specific form first and use whichever one Play returns.
+const PLAY_PRODUCT_CANDIDATES = [
+  `${PLAY_PRODUCT_ID}:${PLAY_BASE_PLAN_ID}:${PLAY_OFFER_ID}`,
+  `${PLAY_PRODUCT_ID}:${PLAY_BASE_PLAN_ID}`,
+  PLAY_PRODUCT_ID,
+];
 const PLAY_PACKAGE_NAME = "com.rail1.crossings";
 let playBillingService = null;
 
@@ -239,21 +249,31 @@ async function purchasePlaySubscription() {
   }
 
   let item = null;
-  try {
-    const details = await playBillingService.getDetails([PLAY_PRODUCT_ID]);
-    item = (details || [])[0];
-  } catch (e) {
-    console.warn("Play getDetails failed:", e);
+  for (const candidate of PLAY_PRODUCT_CANDIDATES) {
+    try {
+      const details = await playBillingService.getDetails([candidate]);
+      if (details && details[0]) {
+        item = details[0];
+        break;
+      }
+    } catch (e) {
+      console.warn("Play getDetails failed for", candidate, e);
+    }
   }
   if (!item) {
-    throw new Error("The subscription is not available in the Play Store yet.");
+    throw new Error(
+      `The subscription is not available in the Play Store yet (${PLAY_PRODUCT_ID}).`
+    );
   }
+  // Use the exact item Play returned — for subscriptions that includes the
+  // base plan, and a bare product id can fail to open the purchase sheet.
+  const playSku = item.itemId || PLAY_PRODUCT_ID;
 
   const request = new PaymentRequest(
     [
       {
         supportedMethods: "https://play.google.com/billing",
-        data: { sku: PLAY_PRODUCT_ID },
+        data: { sku: playSku },
       },
     ],
     {
