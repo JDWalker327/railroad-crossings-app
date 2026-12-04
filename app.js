@@ -774,14 +774,16 @@ paywallCloseBtn.addEventListener("click", closePaywall);
 
 // Shared devices (and testing): drop this device back to the free state so a
 // different email can be used. An active Play purchase still unlocks the app.
-const switchAccountBtn = document.getElementById("switchAccountBtn");
-if (switchAccountBtn) {
+// The footer (and this button) is parsed after app.js, so wait for the DOM.
+document.addEventListener("DOMContentLoaded", () => {
+  const switchAccountBtn = document.getElementById("switchAccountBtn");
+  if (!switchAccountBtn) return;
   switchAccountBtn.addEventListener("click", () => {
     localStorage.removeItem(USER_EMAIL_STORAGE_KEY);
     localStorage.removeItem("rc_user_id");
     window.location.reload();
   });
-}
+});
 
 paywallModal.addEventListener("click", (e) => {
   if (e.target === paywallModal) closePaywall();
