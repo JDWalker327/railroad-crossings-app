@@ -924,6 +924,14 @@ paywallRestoreBtn.addEventListener("click", async () => {
   paywallStatus.textContent = "Restoring…";
   paywallRestoreBtn.disabled = true;
   try {
+    // An address typed into the field re-attaches this device to that subscription.
+    const typedEmail = (paywallEmailInput?.value || "").trim();
+    if (isValidEmail(typedEmail)) {
+      persistUserEmail(typedEmail);
+      window.location.reload();
+      return;
+    }
+
     // Google Play Billing (Android TWA): restore from the Play Store.
     if (playBillingService) {
       const playPurchase = await getActivePlayPurchase();
@@ -955,7 +963,14 @@ paywallRestoreBtn.addEventListener("click", async () => {
     }
   } catch (e) {
     console.error("Restore error:", e);
-    paywallStatus.textContent = "Restore failed. Please try again.";
+    // Play Billing can't be reached here, so fall back to the email identity.
+    if (paywallEmailInput) {
+      paywallEmailInput.hidden = false;
+      const emailLabel = document.querySelector('label[for="paywallEmailInput"]');
+      if (emailLabel) emailLabel.hidden = false;
+    }
+    paywallStatus.textContent =
+      "Couldn't reach Google Play here. Enter the email you subscribed with, then tap Restore Purchases again.";
   } finally {
     paywallRestoreBtn.disabled = false;
   }
