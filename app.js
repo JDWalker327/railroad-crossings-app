@@ -208,9 +208,13 @@ const PLAY_PRODUCT_CANDIDATES = [
 ];
 const PLAY_PACKAGE_NAME = "com.rail1.crossings";
 let playBillingService = null;
+// Why Play Billing is missing, when it is: shown in the paywall on Android so a
+// broken build is visible instead of silently selling on the web.
+let playBillingError = "";
 
 async function initPlayBilling() {
   if (typeof window === "undefined" || !("getDigitalGoodsService" in window)) {
+    playBillingError = "this app build has no Digital Goods API";
     return null;
   }
   try {
@@ -219,6 +223,7 @@ async function initPlayBilling() {
     );
   } catch (e) {
     console.warn("Google Play Billing unavailable:", e);
+    playBillingError = `${e?.name || "error"}: ${e?.message || e}`;
     playBillingService = null;
   }
   return playBillingService;
@@ -739,6 +744,9 @@ function openPaywall() {
   if (emailLabel) emailLabel.hidden = isPlayBilling;
   paywallStatus.textContent =
     isPlayBilling || isPurchasesSdkAvailable ? "" : PURCHASES_UNAVAILABLE_MESSAGE;
+  if (!isPlayBilling && /android/i.test(navigator.userAgent || "")) {
+    paywallStatus.textContent = `Google Play Billing is not available in this app — ${playBillingError || "unknown reason"}.`;
+  }
   if (paywallEmailInput && !paywallEmailInput.value) {
     paywallEmailInput.value = getStoredUserEmail();
   }
