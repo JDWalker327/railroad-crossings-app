@@ -744,7 +744,10 @@ function openPaywall() {
   if (emailLabel) emailLabel.hidden = isPlayBilling;
   paywallStatus.textContent =
     isPlayBilling || isPurchasesSdkAvailable ? "" : PURCHASES_UNAVAILABLE_MESSAGE;
-  if (!isPlayBilling && /android/i.test(navigator.userAgent || "")) {
+  if (isPlayBilling) {
+    paywallStatus.textContent =
+      "Google Play will handle your subscription and the 14-day free trial.";
+  } else if (/android/i.test(navigator.userAgent || "")) {
     // Only the Play-installed app can use Play Billing. A TWA launched from the
     // Play Store reports an android-app: referrer; a browser tab cannot.
     const inPlayApp = /^android-app:\/\//.test(document.referrer || "");
