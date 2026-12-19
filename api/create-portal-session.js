@@ -30,16 +30,27 @@ async function revenueCatManagementUrl(email, secretKey) {
   return typeof url === "string" && url ? url : null;
 }
 
-async function stripePortalUrl(email) {
-  const { getStripeClient, getAppUrl } = require("./_stripe");
+function getRequestOrigin(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "https").split(",")[0].trim();
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  return host ? `${proto}://${host}` : "";
+}
+
+async function stripePortalUrl(email, req) {
+  const { getStripeClient } = require("./_stripe");
 
   let stripe;
-  let appUrl;
   try {
     stripe = getStripeClient();
-    appUrl = getAppUrl();
   } catch (error) {
     console.error("Stripe configuration error:", error.message);
+    return { error: "Billing portal is not configured. Please try again later.", status: 500 };
+  }
+
+  // APP_URL is optional: fall back to the origin this request came in on.
+  const appUrl = (process.env.APP_URL || getRequestOrigin(req)).replace(/\/+$/, "");
+  if (!appUrl) {
+    console.error("Stripe configuration error: APP_URL is not configured.");
     return { error: "Billing portal is not configured. Please try again later.", status: 500 };
   }
 
@@ -82,7 +93,7 @@ module.exports = async function handler(req, res) {
     }
 
     // 2. Stripe Checkout purchases (the app's own /api/create-checkout-session).
-    const stripeResult = await stripePortalUrl(email);
+    const stripeResult = await stripePortalUrl(email, req);
     if (stripeResult.url) return res.status(200).json({ url: stripeResult.url });
     if (stripeResult.error) return res.status(stripeResult.status).json({ error: stripeResult.error });
 
