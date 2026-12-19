@@ -1855,7 +1855,7 @@ function renderLookupTable(rows, options = {}) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${mapLinkHtml(row.latitude, row.longitude)}</td>
-        <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>
+        <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>${window.RBC ? window.RBC.badgeHtml(row.dot_number) : ""}
         <td>${escHtml(row.railroad || row.railroad_abreviation || "")}</td>
         <td>${escHtml(row.mile_post_num ?? row.mile_post ?? row["mile-post"] ?? "")}</td>
         <td>${escHtml(row.planned_footage ?? "")}</td>
@@ -1892,7 +1892,7 @@ function renderLookupTable(rows, options = {}) {
   sortedRows.forEach((row) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>
+      <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>${window.RBC ? window.RBC.badgeHtml(row.dot_number) : ""}
       <td class="locked-cell">—</td>
       <td class="locked-cell">—</td>
       <td class="locked-cell">—</td>
@@ -2040,6 +2040,89 @@ let mapRenderedZoom = 0;
 let mapLeafletInstance = null;
 let mapMarkersLayer = null;
 let mapTrackLayer = null;
+let mapBlockedLayer = null;
+const blockedMarkerInfoCache = {};
+let blockedMarkerRenderToken = 0;
+
+function renderBlockedCrossingMarkers() {
+  const legendEl = document.getElementById("mapBlockedLegend");
+  const legendLabel = document.getElementById("mapBlockedLegendLabel");
+  if (!mapLeafletInstance) return;
+  const leaflet = getLeafletGlobal();
+  if (!leaflet) return;
+  const reports = window.RBC && typeof window.RBC.reports === "function" ? window.RBC.reports() : [];
+
+  if (!mapBlockedLayer || !mapLeafletInstance.hasLayer(mapBlockedLayer)) {
+    mapBlockedLayer = leaflet.layerGroup().addTo(mapLeafletInstance);
+  }
+  mapBlockedLayer.clearLayers();
+  const token = ++blockedMarkerRenderToken;
+  let drawn = 0;
+  const pendingDots = [];
+
+  const drawMarker = (repItem, lat, lon, info) => {
+    const road = (info && info.road) || "";
+    const cityState = info ? [info.city, info.state].filter(Boolean).join(", ") : "";
+    const ago = window.RBC && window.RBC.timeAgo ? window.RBC.timeAgo(repItem.created_at) : "";
+    const left = window.RBC && window.RBC.minsLeft ? window.RBC.minsLeft(repItem.expires_at) : "";
+    const marker = leaflet.marker([lat, lon], {
+      keyboard: false,
+      zIndexOffset: 1000,
+      icon: leaflet.divIcon({
+        className: "rbc-map-blocked-marker",
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+        html: '<span class="rbc-map-blocked-pulse"></span><span class="rbc-map-blocked-pin">🚧</span>'
+      })
+    });
+    marker.bindPopup(
+      "<strong>🚧 Blocked crossing</strong><br>" +
+      (road ? escHtml(road) + "<br>" : "") +
+      (cityState ? escHtml(cityState) + "<br>" : "") +
+      "DOT #: " + escHtml(repItem.dot_number || "N/A") + "<br>" +
+      (ago ? "Reported " + escHtml(ago) + (left ? " · " + escHtml(left) : "") : "") +
+      (window.RBC ? window.RBC.popupHtml(repItem.dot_number, lat, lon) : "")
+    );
+    mapBlockedLayer.addLayer(marker);
+    drawn++;
+  };
+
+  reports.forEach((repItem) => {
+    const dot = String(repItem.dot_number || "");
+    let lat = repItem.lat == null ? NaN : Number(repItem.lat);
+    let lon = repItem.lon == null ? NaN : Number(repItem.lon);
+    const cached = blockedMarkerInfoCache[dot];
+    if ((isNaN(lat) || isNaN(lon)) && cached) {
+      lat = cached.lat;
+      lon = cached.lon;
+    }
+    if (!isNaN(lat) && !isNaN(lon)) {
+      drawMarker(repItem, lat, lon, cached || null);
+    }
+    if (cached === undefined && dot && window.RBC && typeof window.RBC.info === "function" && pendingDots.indexOf(dot) === -1) {
+      pendingDots.push(dot);
+      window.RBC.info(dot).then((info) => {
+        blockedMarkerInfoCache[dot] =
+          info && info.lat != null && info.lon != null
+            ? { lat: info.lat, lon: info.lon, road: info.road, city: info.city, state: info.state }
+            : null;
+        if (token === blockedMarkerRenderToken) renderBlockedCrossingMarkers();
+      }).catch(() => {
+        blockedMarkerInfoCache[dot] = null;
+      });
+    }
+  });
+
+  if (legendEl) {
+    if (drawn > 0) {
+      legendEl.style.display = "inline-flex";
+      if (legendLabel) legendLabel.textContent = drawn + " blocked now";
+    } else {
+      legendEl.style.display = "none";
+    }
+  }
+}
+window.refreshMapBlockedMarkers = renderBlockedCrossingMarkers;
 let activeMapFilter = { type: "all", key: "all", label: "All Railroads" };
 let activeMapSubdivision = "";
 let allMapRows = [];
@@ -2295,7 +2378,7 @@ async function loadMapCrossings(filter, bounds) {
 
   const buildQuery = (sampleFilter) =>
     buildFilteredQuery(
-      "dot_number, railroad, subdivision, latitude, longitude, mile_post_num",
+      "dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state",
       undefined,
       sampleFilter
     )
@@ -2352,6 +2435,8 @@ function renderMapMarkers(rows, filter) {
     if (isNaN(lat) || isNaN(lon)) return;
     const popupMilepost = escHtml(firstDefinedPropertyValue(row, MAP_MILEPOST_KEYS));
     const popupSubdivision = escHtml(firstDefinedPropertyValue(row, MAP_SUBDIVISION_KEYS));
+    const popupRoad = escHtml(row.road_name || "");
+    const popupCity = escHtml([row.city, row.state].filter(Boolean).join(", "));
 
     const marker = leaflet.marker([lat, lon], {
       keyboard: false,
@@ -2366,8 +2451,11 @@ function renderMapMarkers(rows, filter) {
     marker.bindPopup(
       `<strong>${escHtml(row.railroad || "Unknown")}</strong><br>` +
       `DOT #: ${escHtml(row.dot_number || "N/A")}<br>` +
+      (popupRoad ? `Road: ${popupRoad}<br>` : "") +
+      (popupCity ? `City: ${popupCity}<br>` : "") +
       `Milepost: ${popupMilepost}<br>` +
-      `Subdivision: ${popupSubdivision}`
+      `Subdivision: ${popupSubdivision}` +
+      (window.RBC ? window.RBC.popupHtml(row.dot_number, lat, lon, row) : "")
     );
     marker.bindTooltip(formatMapMarkerInfoText(row, true), { direction: "top", opacity: 0.9, offset: [0, -8] });
     marker.on("click", () => openMapDirections(lat, lon));
@@ -2410,6 +2498,8 @@ function renderMapMarkers(rows, filter) {
       if (legendDot) legendDot.style.background = color;
     }
   }
+
+  renderBlockedCrossingMarkers();
 }
 
 function updateClearSubdivisionBtn() {
@@ -2639,7 +2729,7 @@ function buildNearestQuery(tableName, myLat, myLon, radiusDeg) {
   return supabaseClient
     .schema("public")
     .from(tableName)
-    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num")
+    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state")
     .not("latitude", "is", null)
     .not("longitude", "is", null)
     .gte("latitude", myLat - radiusDeg)
@@ -2679,7 +2769,7 @@ async function loadAllCrossingsForNearest() {
   const rows = await fetchNearestFromAllTables((tableName) => supabaseClient
     .schema("public")
     .from(tableName)
-    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num")
+    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state")
     .not("latitude", "is", null)
     .not("longitude", "is", null)
     .order("dot_number", { ascending: true })
@@ -2738,7 +2828,11 @@ function renderNearestMap(nearest, myLat, myLon) {
     const subdivision = escHtml(firstDefinedPropertyValue(item.row, MAP_SUBDIVISION_KEYS) || "");
     const dot = escHtml(String(item.row.dot_number || ""));
     const dist = item.miles < 0.1 ? "&lt; 0.1 mi" : item.miles.toFixed(1) + " mi";
+    const nearestRoad = escHtml(item.row.road_name || "");
+    const nearestCity = escHtml([item.row.city, item.row.state].filter(Boolean).join(", "));
     const subLine = [
+      nearestRoad ? "Road: " + nearestRoad : "",
+      nearestCity ? "City: " + nearestCity : "",
       subdivision ? "Subdivision: " + subdivision : "",
       milepost ? "Milepost: " + milepost : "",
       dot ? "DOT: " + dot : ""
@@ -2752,7 +2846,7 @@ function renderNearestMap(nearest, myLat, myLon) {
         html: '<span class="crossing-dot" style="background:#e67e22"></span>'
       })
     });
-    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : ""));
+    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : "") + (window.RBC ? window.RBC.popupHtml(item.row.dot_number, item.lat, item.lon, item.row) : ""));
     marker.on("click", () => openMapDirections(item.lat, item.lon));
     markers.addLayer(marker);
   });
@@ -3073,6 +3167,8 @@ function openMapModal() {
   requestAnimationFrame(() => {
     initMapLeaflet();
     if (!mapLeafletInstance) return;
+    renderBlockedCrossingMarkers();
+    if (window.RBC && typeof window.RBC.refresh === "function") window.RBC.refresh();
     initShowMyLocation();
     // Wait one frame plus a short delay to ensure modal dimensions settle
     // before invalidating size and fitting marker bounds.

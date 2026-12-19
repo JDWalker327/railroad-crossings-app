@@ -1020,3 +1020,59 @@ body.map-modal-open {
   border: 1px solid #fff;
   opacity: 0.9;
 }
+
+/* ── Blocked Crossings (temporary feature branch) ─────────────────── */
+.rbc-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 5000; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: #b45309; color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+.rbc-banner-close { background: none; border: 0; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+.rbc-modal { position: fixed; inset: 0; z-index: 4000; display: none; align-items: flex-start; justify-content: center; background: rgba(0,0,0,.55); padding: 16px; overflow-y: auto; }
+.rbc-modal-inner { width: 100%; max-width: 520px; background: #fff; color: #111; border-radius: 10px; padding: 18px; margin: 24px 0 40px; }
+.rbc-modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rbc-modal-header h2 { margin: 0; font-size: 20px; }
+.rbc-close { background: none; border: 0; font-size: 26px; line-height: 1; cursor: pointer; color: #555; }
+.rbc-note { font-size: 12px; color: #555; margin: 8px 0 14px; line-height: 1.4; }
+.rbc-modal h3 { font-size: 14px; margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; color: #444; }
+#rbcForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#rbcForm input[type="text"], #rbcForm select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+.rbc-check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
+.rbc-check input { width: auto; margin: 0; }
+#rbcSubmit { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#rbcFormMsg, #rbcStatus { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+.rbc-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid #e5e7eb; }
+.rbc-row-info { flex: 1; min-width: 0; }
+.rbc-row-title { font-size: 14px; font-weight: 600; }
+.rbc-row-sub { font-size: 12px; color: #555; }
+.rbc-row-sub.rbc-blocked { color: #b45309; font-weight: 600; }
+.rbc-row-meta { font-size: 12px; color: #333; margin-top: 1px; }
+.rbc-info { margin-top: 6px; padding: 9px 10px; border-radius: 8px; background: #fef3c7; border: 1px solid #fcd34d; font-size: 13px; line-height: 1.35; }
+.rbc-info:empty { display: none; }
+.rbc-info-place { font-weight: 700; font-size: 14px; color: #111; }
+.rbc-info-detail { color: #333; font-size: 12px; margin-top: 2px; }
+.rbc-info-status { color: #b45309; font-weight: 700; font-size: 12px; margin-top: 3px; }
+.rbc-info-missing, .rbc-info-loading { background: #f1f5f9; border-color: #cbd5e1; color: #475569; font-size: 12px; }
+.leaflet-div-icon.rbc-map-blocked-marker { background: transparent; border: none; }
+.rbc-map-blocked-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+.rbc-map-blocked-pulse { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; border-radius: 50%; background: rgba(220,38,38,.45); animation: rbc-map-pulse 1.8s ease-out infinite; }
+@keyframes rbc-map-pulse { 0% { transform: translate(-50%, -50%) scale(1); opacity: .8; } 100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; } }
+.rbc-map-blocked-legend { color: #b91c1c; font-weight: 700; }
+.rbc-map-blocked-legend-pin { font-size: 0.85rem; }
+.rbc-near-btn { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #b45309; border-radius: 8px; background: #fff7ed; color: #b45309; font-size: 14px; font-weight: 700; cursor: pointer; }
+.rbc-near-btn:disabled { opacity: .6; cursor: default; }
+.rbc-near { margin-top: 10px; }
+.rbc-near[hidden] { display: none; }
+.rbc-near-map { height: 200px; border-radius: 8px; border: 1px solid #cbd5e1; overflow: hidden; margin-bottom: 8px; }
+.rbc-near-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+.rbc-near-row { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; cursor: pointer; }
+.rbc-near-row.rbc-near-selected { border-color: #b45309; background: #fff7ed; }
+.rbc-near-num { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.rbc-near-row-info { flex: 1; min-width: 0; }
+.rbc-near-row-title { display: block; font-size: 14px; font-weight: 600; color: #111; }
+.rbc-near-row-meta { display: block; font-size: 12px; color: #555; }
+.rbc-near-row-dist { flex: none; font-size: 12px; font-weight: 700; color: #b45309; }
+.rbc-near-status { font-size: 13px; color: #555; margin-top: 6px; min-height: 18px; }
+.rbc-near-pin { background: #b45309; color: #fff; border: 2px solid #fff; border-radius: 50%; font-size: 12px; font-weight: 700; display: flex !important; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.rbc-btn-small { flex: none; padding: 6px 9px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 12px; font-weight: 600; cursor: pointer; }
+.rbc-empty { font-size: 13px; color: #777; margin: 4px 0; }
+.rbc-badge { display: inline-block; padding: 1px 6px; border-radius: 4px; background: #b45309; color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
+.rbc-popup { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rbc-popup-btn { padding: 6px 10px; border: 0; border-radius: 6px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
+.rbc-popup-btn-ghost { background: #f1f5f9; color: #334155; }
