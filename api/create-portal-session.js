@@ -65,11 +65,42 @@ async function stripePortalUrl(email, req) {
   }
   if (!customer) return { error: null, status: 404 };
 
-  const session = await stripe.billingPortal.sessions.create({
-    customer: customer.id,
-    return_url: `${appUrl}/?billing=return`,
+  const returnUrl = `${appUrl}/?billing=return`;
+  try {
+    const session = await stripe.billingPortal.sessions.create({
+      customer: customer.id,
+      return_url: returnUrl,
+    });
+    return { url: session.url };
+  } catch (error) {
+    // A fresh Stripe account has no saved billing-portal settings yet.
+    if (/configuration/i.test(String(error?.message || ""))) {
+      const configuration = await createDefaultPortalConfiguration(stripe);
+      const session = await stripe.billingPortal.sessions.create({
+        customer: customer.id,
+        return_url: returnUrl,
+        configuration,
+      });
+      return { url: session.url };
+    }
+    throw error;
+  }
+}
+
+async function createDefaultPortalConfiguration(stripe) {
+  const existing = await stripe.billingPortal.configurations.list({ limit: 1 });
+  if (existing.data[0]) return existing.data[0].id;
+
+  const created = await stripe.billingPortal.configurations.create({
+    business_profile: { headline: "Manage your subscription" },
+    features: {
+      customer_update: { enabled: true, allowed_updates: ["email", "address", "phone", "name"] },
+      invoice_history: { enabled: true },
+      payment_method_update: { enabled: true },
+      subscription_cancel: { enabled: true, mode: "at_period_end" },
+    },
   });
-  return { url: session.url };
+  return created.id;
 }
 
 module.exports = async function handler(req, res) {
@@ -100,6 +131,10 @@ module.exports = async function handler(req, res) {
     return res.status(404).json({ error: "No subscription was found for this email address." });
   } catch (error) {
     console.error("Error looking up the subscription management URL:", error);
+    const message = String(error?.message || "");
+    if (error?.type === "StripeAuthenticationError" || /api key/i.test(message)) {
+      return res.status(500).json({ error: "Stripe rejected the API key. Update STRIPE_SECRET_KEY in Vercel." });
+    }
     return res.status(500).json({ error: "Unable to open the billing portal. Please try again." });
   }
 };
