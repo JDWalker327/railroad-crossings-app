@@ -448,9 +448,11 @@ async function checkEntitlements() {
           pro = true;
           entitlementNote = "";
         } else if (data) {
-          entitlementNote = data.status && data.status !== "active" && data.status !== "trialing"
-            ? `No active subscription found for ${storedEmail} (billing status: ${data.status}).`
-            : `No active subscription found for ${storedEmail}. Use the email you subscribed with.`;
+          entitlementNote = data.billingIssue
+            ? "Your subscription payment failed. Tap Manage Subscription to update your card."
+            : data.status && data.status !== "active" && data.status !== "trialing"
+              ? `No active subscription found for ${storedEmail} (billing status: ${data.status}).`
+              : `No active subscription found for ${storedEmail}. Use the email you subscribed with.`;
         }
       } else {
         entitlementNote = "Could not verify your subscription right now. Please try again.";
