@@ -172,6 +172,10 @@ const isChangeUserCapable = !!(RC && typeof RC.getSharedInstance === "function")
 // Production default: users are locked/free until entitlement is confirmed.
 let isPro = false;
 
+// Why the last entitlement check came back locked, shown on the paywall so a
+// paying subscriber can see what the server found (e.g. wrong email/status).
+let entitlementNote = "";
+
 // Last CustomerInfo fetched from RevenueCat. Its managementURL points at the
 // billing provider portal (Paddle for web, Play/App Store for store builds)
 // where a subscriber can update their card or cancel.
@@ -427,8 +431,9 @@ async function checkEntitlements() {
     }
   }
 
-  // Stripe Checkout subscriptions: confirm server-side using the email on
-  // file so a paying subscriber unlocks even when RevenueCat hasn't synced.
+  // Server-side entitlement check by email: covers BOTH RevenueCat (hosted
+  // web checkout / Play / App Store) and the app's own Stripe Checkout, so a
+  // paying subscriber unlocks even if the client SDK key is wrong or missing.
   try {
     const storedEmail = getStoredUserEmail();
     if (isValidEmail(storedEmail) && typeof fetch === "function") {
@@ -439,11 +444,22 @@ async function checkEntitlements() {
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => null);
-        if (data?.active) pro = true;
+        if (data?.active) {
+          pro = true;
+          entitlementNote = "";
+        } else if (data) {
+          entitlementNote = data.status && data.status !== "active" && data.status !== "trialing"
+            ? `No active subscription found for ${storedEmail} (billing status: ${data.status}).`
+            : `No active subscription found for ${storedEmail}. Use the email you subscribed with.`;
+        }
+      } else {
+        entitlementNote = "Could not verify your subscription right now. Please try again.";
       }
+    } else if (!isValidEmail(storedEmail)) {
+      entitlementNote = "Enter the email you subscribed with, then tap Restore Purchases.";
     }
   } catch (e) {
-    console.warn("Stripe subscription check skipped:", e);
+    console.warn("Subscription check skipped:", e);
   }
 
   // Google Play Billing (Android TWA): an active Play subscription also
@@ -795,6 +811,9 @@ function openPaywall() {
   }
   if (paywallEmailInput && !paywallEmailInput.value) {
     paywallEmailInput.value = getStoredUserEmail();
+  }
+  if (!isPlayBilling && !paywallStatus.textContent && !getIsPro() && entitlementNote) {
+    paywallStatus.textContent = entitlementNote;
   }
 
   // iOS App Store build: in-app purchases aren't available, so the in-app
