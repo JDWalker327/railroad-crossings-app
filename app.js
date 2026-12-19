@@ -172,6 +172,24 @@ const isChangeUserCapable = !!(RC && typeof RC.getSharedInstance === "function")
 // Production default: users are locked/free until entitlement is confirmed.
 let isPro = false;
 
+// Last CustomerInfo fetched from RevenueCat. Its managementURL points at the
+// billing provider portal (Paddle for web, Play/App Store for store builds)
+// where a subscriber can update their card or cancel.
+let lastCustomerInfo = null;
+
+function getManagementUrl(customerInfo) {
+  if (!customerInfo) return null;
+  if (typeof customerInfo.managementURL === "string" && customerInfo.managementURL) {
+    return customerInfo.managementURL;
+  }
+  const subs = customerInfo.subscriptions || {};
+  for (const key of Object.keys(subs)) {
+    const url = subs[key]?.managementURL;
+    if (typeof url === "string" && url) return url;
+  }
+  return null;
+}
+
 // The RevenueCat subscribe/checkout link now includes the user's email as
 // the App User ID, so the paywall lockout is active again.
 const PAYWALL_DISABLED = false;
@@ -402,6 +420,7 @@ async function checkEntitlements() {
   } else {
     try {
       const customerInfo = await RC.getSharedInstance().getCustomerInfo();
+      lastCustomerInfo = customerInfo;
       pro = hasActiveEntitlement(customerInfo);
     } catch (e) {
       console.error("RevenueCat error checking entitlements:", e);
@@ -884,6 +903,23 @@ if (paywallManageBtn) {
     paywallStatus.textContent = "Opening billing portal…";
     paywallManageBtn.disabled = true;
     try {
+      // Web subscriptions are billed through RevenueCat (Paddle). Ask RevenueCat
+      // for the customer's management portal URL first; fall back to the Stripe
+      // portal for any subscription that lives there.
+      let managementUrl = null;
+      if (isPurchasesSdkAvailable && RC) {
+        try {
+          const info = await RC.getSharedInstance().getCustomerInfo();
+          lastCustomerInfo = info;
+          managementUrl = getManagementUrl(info) || getManagementUrl(lastCustomerInfo);
+        } catch (rcError) {
+          console.warn("RevenueCat management URL lookup failed:", rcError);
+        }
+      }
+      if (managementUrl) {
+        window.location.href = managementUrl;
+        return;
+      }
       const portalUrl = await requestStripeBillingPortalUrl(email);
       window.location.href = portalUrl;
     } catch (e) {
