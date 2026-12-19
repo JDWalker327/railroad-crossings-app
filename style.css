@@ -1049,6 +1049,12 @@ body.map-modal-open {
 .rbc-info-detail { color: #333; font-size: 12px; margin-top: 2px; }
 .rbc-info-status { color: #b45309; font-weight: 700; font-size: 12px; margin-top: 3px; }
 .rbc-info-missing, .rbc-info-loading { background: #f1f5f9; border-color: #cbd5e1; color: #475569; font-size: 12px; }
+.leaflet-div-icon.rbc-map-blocked-marker { background: transparent; border: none; }
+.rbc-map-blocked-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+.rbc-map-blocked-pulse { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; border-radius: 50%; background: rgba(220,38,38,.45); animation: rbc-map-pulse 1.8s ease-out infinite; }
+@keyframes rbc-map-pulse { 0% { transform: translate(-50%, -50%) scale(1); opacity: .8; } 100% { transform: translate(-50%, -50%) scale(2.4); opacity: 0; } }
+.rbc-map-blocked-legend { color: #b91c1c; font-weight: 700; }
+.rbc-map-blocked-legend-pin { font-size: 0.85rem; }
 .rbc-near-btn { margin-top: 10px; width: 100%; padding: 10px; border: 1px dashed #b45309; border-radius: 8px; background: #fff7ed; color: #b45309; font-size: 14px; font-weight: 700; cursor: pointer; }
 .rbc-near-btn:disabled { opacity: .6; cursor: default; }
 .rbc-near { margin-top: 10px; }

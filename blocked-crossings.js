@@ -401,6 +401,8 @@
         activeEl.appendChild(row);
       });
     }
+
+    if (typeof window.refreshMapBlockedMarkers === "function") window.refreshMapBlockedMarkers();
   }
 
   function openModal() {
@@ -734,6 +736,8 @@
   }
 
   window.RBC = {
+    timeAgo: timeAgo,
+    minsLeft: minsLeft,
     info: lookupCrossingInfo,
     popupHtml: popupHtml,
     badgeHtml: badgeHtml,
