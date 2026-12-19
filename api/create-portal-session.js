@@ -132,8 +132,11 @@ module.exports = async function handler(req, res) {
   } catch (error) {
     console.error("Error looking up the subscription management URL:", error);
     const message = String(error?.message || "");
-    if (error?.type === "StripeAuthenticationError" || /api key/i.test(message)) {
-      return res.status(500).json({ error: "Stripe rejected the API key. Update STRIPE_SECRET_KEY in Vercel." });
+    if (error?.type === "StripeAuthenticationError") {
+      return res.status(500).json({ error: "Stripe rejected STRIPE_SECRET_KEY as invalid. Paste a current secret key (starts with sk_live_ or sk_test_) into Vercel." });
+    }
+    if (error?.type === "StripePermissionError") {
+      return res.status(500).json({ error: "STRIPE_SECRET_KEY lacks a permission Stripe needs for the billing portal." });
     }
     return res.status(500).json({ error: "Unable to open the billing portal. Please try again." });
   }
