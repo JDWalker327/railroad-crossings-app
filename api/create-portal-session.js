@@ -26,8 +26,17 @@ async function revenueCatManagementUrl(email, secretKey) {
   }
 
   const data = await response.json().catch(() => null);
-  const url = data?.subscriber?.management_url;
-  return typeof url === "string" && url ? url : null;
+  const subscriber = data?.subscriber;
+  const topLevel = subscriber?.management_url;
+  if (typeof topLevel === "string" && topLevel) return topLevel;
+  // RevenueCat Billing stores the portal link per subscription, not on the
+  // subscriber, so scan those too (otherwise we wrongly fall back to Stripe).
+  const subs = subscriber?.subscriptions || {};
+  for (const key of Object.keys(subs)) {
+    const url = subs[key]?.management_url;
+    if (typeof url === "string" && url) return url;
+  }
+  return null;
 }
 
 function getRequestOrigin(req) {
