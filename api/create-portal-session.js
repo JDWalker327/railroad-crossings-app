@@ -114,7 +114,7 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "A valid email address is required to manage your subscription." });
   }
 
-  const secretKey = process.env.REVENUECAT_SECRET_KEY;
+  const secretKey = process.env.REVENUECAT_SECRET_API_KEY || process.env.REVENUECAT_SECRET_KEY;
 
   try {
     // 1. RevenueCat-managed purchases (web billing/Paddle, Play, App Store).
