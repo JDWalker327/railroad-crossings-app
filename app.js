@@ -2050,6 +2050,11 @@ function renderBlockedCrossingMarkers() {
   if (!mapLeafletInstance) return;
   const leaflet = getLeafletGlobal();
   if (!leaflet) return;
+  if (typeof mapLeafletInstance.createPane === "function" && !mapLeafletInstance.getPane("rbcBlockedPane")) {
+    mapLeafletInstance.createPane("rbcBlockedPane");
+    const p = mapLeafletInstance.getPane("rbcBlockedPane");
+    if (p) p.style.zIndex = "680";
+  }
   const reports = window.RBC && typeof window.RBC.reports === "function" ? window.RBC.reports() : [];
 
   if (!mapBlockedLayer || !mapLeafletInstance.hasLayer(mapBlockedLayer)) {
@@ -2067,6 +2072,7 @@ function renderBlockedCrossingMarkers() {
     const left = window.RBC && window.RBC.minsLeft ? window.RBC.minsLeft(repItem.expires_at) : "";
     const marker = leaflet.marker([lat, lon], {
       keyboard: false,
+      pane: "rbcBlockedPane",
       zIndexOffset: 1000,
       icon: leaflet.divIcon({
         className: "rbc-map-blocked-marker",
@@ -2974,6 +2980,16 @@ function initMapLeaflet() {
     mapLeafletInstance = null;
     console.error("[map] Failed to initialize Leaflet map instance.", error);
     return;
+  }
+
+  try {
+    if (typeof mapLeafletInstance.createPane === "function" && !mapLeafletInstance.getPane("rbcBlockedPane")) {
+      mapLeafletInstance.createPane("rbcBlockedPane");
+    }
+    const blockedPane = typeof mapLeafletInstance.getPane === "function" ? mapLeafletInstance.getPane("rbcBlockedPane") : null;
+    if (blockedPane) blockedPane.style.zIndex = "680";
+  } catch (error) {
+    console.warn("[map] Could not create blocked-marker pane.", error);
   }
 
   try {
