@@ -1,14 +1,60 @@
 // POST /api/check-subscription
 //
-// Confirms server-side whether the email on file has an active (or trialing)
-// Stripe subscription. The app unlocks Pro from RevenueCat, which does not
-// always see subscriptions bought through the app's own Stripe Checkout, so
-// this endpoint is the direct Stripe check.
+// Server-side entitlement check by email. Consults BOTH billing sources:
+//   - RevenueCat (hosted web checkout / Play / App Store), using the project
+//     secret key so it works even when the client SDK key is wrong or missing
+//   - Stripe (the app's own Stripe Checkout subscriptions)
+// Returns { active, source, status }.
 "use strict";
 
 const { getStripeClient, isValidEmail } = require("./_stripe");
 
 const ACTIVE_STATUSES = new Set(["active", "trialing"]);
+const RC_V1 = "https://api.revenuecat.com/v1";
+
+async function stripeStatus(email) {
+  try {
+    const stripe = getStripeClient();
+    let customer = null;
+    for (const candidate of [...new Set([email, email.toLowerCase()])]) {
+      const customers = await stripe.customers.list({ email: candidate, limit: 1 });
+      if (customers.data[0]) { customer = customers.data[0]; break; }
+    }
+    if (!customer) return { active: false, status: null };
+    const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 10 });
+    const active = subs.data.find((s) => ACTIVE_STATUSES.has(s.status));
+    return { active: !!active, status: active ? active.status : (subs.data[0]?.status || null) };
+  } catch (error) {
+    console.error("Stripe subscription lookup failed:", error?.message || error);
+    return { active: false, status: null, error: true };
+  }
+}
+
+async function revenueCatStatus(email) {
+  const key = process.env.REVENUECAT_SECRET_API_KEY || process.env.REVENUECAT_SECRET_KEY;
+  if (!key) return { active: false, entitlement: null, error: true };
+  try {
+    const res = await fetch(`${RC_V1}/subscribers/${encodeURIComponent(email.toLowerCase())}`, {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+    });
+    if (!res.ok) {
+      console.error("RevenueCat subscriber lookup failed:", res.status);
+      return { active: false, entitlement: null, error: true };
+    }
+    const data = await res.json().catch(() => null);
+    const entitlements = data?.subscriber?.entitlements || {};
+    for (const [name, info] of Object.entries(entitlements)) {
+      const expires = info?.expires_date;
+      if (!expires || new Date(expires).getTime() > Date.now()) {
+        return { active: true, entitlement: name };
+      }
+    }
+    return { active: false, entitlement: null };
+  } catch (error) {
+    console.error("RevenueCat lookup failed:", error?.message || error);
+    return { active: false, entitlement: null, error: true };
+  }
+}
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -21,27 +67,16 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: "A valid email address is required." });
   }
 
-  try {
-    const stripe = getStripeClient();
+  const [stripe, revenueCat] = await Promise.all([stripeStatus(email), revenueCatStatus(email)]);
 
-    let customer = null;
-    for (const candidate of [...new Set([email, email.toLowerCase()])]) {
-      const customers = await stripe.customers.list({ email: candidate, limit: 1 });
-      if (customers.data[0]) {
-        customer = customers.data[0];
-        break;
-      }
-    }
-    if (!customer) return res.status(200).json({ active: false, status: null });
+  const active = stripe.active || revenueCat.active;
+  const source = revenueCat.active ? "revenuecat" : stripe.active ? "stripe" : null;
 
-    const subs = await stripe.subscriptions.list({ customer: customer.id, status: "all", limit: 10 });
-    const active = subs.data.find((s) => ACTIVE_STATUSES.has(s.status));
-    return res.status(200).json({ active: !!active, status: active ? active.status : (subs.data[0]?.status || null) });
-  } catch (error) {
-    console.error("Error checking Stripe subscription:", error);
-    if (error?.type === "StripeAuthenticationError") {
-      return res.status(500).json({ error: "Stripe key rejected." });
-    }
-    return res.status(500).json({ error: "Unable to check subscription." });
-  }
+  return res.status(200).json({
+    active,
+    source,
+    status: stripe.status,
+    entitlement: revenueCat.entitlement,
+    checkedRevenueCat: !revenueCat.error,
+  });
 };
