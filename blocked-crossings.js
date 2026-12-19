@@ -414,6 +414,7 @@
   function closeModal() {
     var m = document.getElementById("rbcModal");
     if (m) m.style.display = "none";
+    if (nearState.map) { nearState.map.remove(); nearState.map = null; nearState.markers = []; }
   }
 
   function renderFormInfo() {
@@ -453,6 +454,167 @@
       st.textContent = "🚧 Already reported blocked " + timeAgo(rep.created_at) + " · " + minsLeft(rep.expires_at);
       el.appendChild(st);
     }
+  }
+
+  // ── Find crossings near me (no DOT # needed) ──────────────────────
+  var nearState = { items: [], selectedDot: null, map: null, markers: [], loading: false };
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function haversineMiles(lat1, lon1, lat2, lon2) {
+    var R = 3958.8;
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function fetchNearbyCrossings(lat, lon) {
+    var radii = [0.05, 0.15, 0.4, 1.0];
+    function attempt(i) {
+      var d = radii[i];
+      var latD = d;
+      var lonD = d / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+      var path = "railroads?select=" + INFO_SELECT +
+        "&latitude=gte." + (lat - latD).toFixed(5) + "&latitude=lte." + (lat + latD).toFixed(5) +
+        "&longitude=gte." + (lon - lonD).toFixed(5) + "&longitude=lte." + (lon + lonD).toFixed(5) +
+        "&limit=400";
+      return api(path).then(function (rows) {
+        rows = Array.isArray(rows) ? rows : [];
+        if (rows.length >= 8 || i === radii.length - 1) return rows;
+        return attempt(i + 1);
+      }).catch(function () {
+        return i === radii.length - 1 ? [] : attempt(i + 1);
+      });
+    }
+    return attempt(0).then(function (rows) {
+      var items = [];
+      rows.forEach(function (r) {
+        var info = infoFromRow(r);
+        if (!info || info.lat == null || info.lon == null) return;
+        var dot = normalizeDot(r.dot_number);
+        if (!dot) return;
+        infoCache[dot] = info;
+        items.push({ dot: dot, info: info, lat: info.lat, lon: info.lon, miles: haversineMiles(lat, lon, info.lat, info.lon) });
+      });
+      items.sort(function (a, b) { return a.miles - b.miles; });
+      return items.slice(0, 8);
+    });
+  }
+  function renderNearList() {
+    var listEl = document.getElementById("rbcNearList");
+    var statusEl = document.getElementById("rbcNearStatus");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    if (!nearState.items.length) {
+      if (statusEl) statusEl.textContent = "No crossings found near your location.";
+      return;
+    }
+    if (statusEl) statusEl.textContent = "Tap the crossing you are at to select it, then press Report blocked.";
+    nearState.items.forEach(function (item, idx) {
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "rbc-near-row" + (nearState.selectedDot === item.dot ? " rbc-near-selected" : "");
+      var num = document.createElement("span");
+      num.className = "rbc-near-num";
+      num.textContent = String(idx + 1);
+      var wrap = document.createElement("span");
+      wrap.className = "rbc-near-row-info";
+      var t = document.createElement("span");
+      t.className = "rbc-near-row-title";
+      t.textContent = placeText(item.info) || ("Crossing " + item.dot);
+      var m = document.createElement("span");
+      m.className = "rbc-near-row-meta";
+      m.textContent = dotLine(item.dot, item.info);
+      wrap.appendChild(t);
+      wrap.appendChild(m);
+      var dist = document.createElement("span");
+      dist.className = "rbc-near-row-dist";
+      dist.textContent = item.miles < 0.1 ? Math.round(item.miles * 5280) + " ft" : item.miles.toFixed(1) + " mi";
+      row.appendChild(num);
+      row.appendChild(wrap);
+      row.appendChild(dist);
+      row.addEventListener("click", function () { selectNear(item, idx); });
+      listEl.appendChild(row);
+    });
+  }
+  function selectNear(item, idx) {
+    nearState.selectedDot = item.dot;
+    var dotEl = document.getElementById("rbcDot");
+    if (dotEl) dotEl.value = item.dot;
+    renderFormInfo();
+    renderNearList();
+    if (nearState.map && nearState.markers[idx]) {
+      nearState.map.setView([item.lat, item.lon], 16);
+      nearState.markers[idx].openPopup();
+    }
+  }
+  function drawNearMap(myLat, myLon) {
+    var container = document.getElementById("rbcNearMap");
+    var Lg = window.L || (typeof L !== "undefined" ? L : null);
+    if (!container) return;
+    if (!Lg) { container.style.display = "none"; return; }
+    container.style.display = "";
+    if (nearState.map) { nearState.map.remove(); nearState.map = null; }
+    nearState.markers = [];
+    var map = Lg.map(container).setView([myLat, myLon], 14);
+    nearState.map = map;
+    Lg.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19
+    }).addTo(map);
+    Lg.circleMarker([myLat, myLon], {
+      radius: 7, fillColor: "#1a73e8", fillOpacity: 0.9, color: "#fff", weight: 3
+    }).bindPopup("<strong>Your location</strong>").addTo(map);
+    var bounds = [[myLat, myLon]];
+    nearState.items.forEach(function (item, idx) {
+      bounds.push([item.lat, item.lon]);
+      var marker = Lg.marker([item.lat, item.lon], {
+        icon: Lg.divIcon({ className: "rbc-near-pin", html: String(idx + 1), iconSize: [24, 24], iconAnchor: [12, 12] })
+      }).addTo(map);
+      marker.bindPopup("<strong>" + esc(item.info.road || ("Crossing " + item.dot)) + "</strong><br>" + esc(dotLine(item.dot, item.info)));
+      marker.on("click", function () { selectNear(item, idx); });
+      nearState.markers.push(marker);
+    });
+    if (bounds.length > 1) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 16 });
+  }
+  function openNearPicker() {
+    var nearEl = document.getElementById("rbcNear");
+    var statusEl = document.getElementById("rbcNearStatus");
+    var btn = document.getElementById("rbcNearBtn");
+    if (!nearEl || !statusEl) return;
+    nearEl.hidden = false;
+    if (!navigator.geolocation) {
+      statusEl.textContent = "Location is not available on this device.";
+      return;
+    }
+    if (nearState.loading) return;
+    nearState.loading = true;
+    if (btn) { btn.disabled = true; btn.textContent = "📍 Finding crossings near you…"; }
+    statusEl.textContent = "Getting your location…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var myLat = pos.coords.latitude;
+      var myLon = pos.coords.longitude;
+      statusEl.textContent = "Looking up nearby crossings…";
+      fetchNearbyCrossings(myLat, myLon).then(function (items) {
+        nearState.loading = false;
+        if (btn) { btn.disabled = false; btn.textContent = "📍 Refresh crossings near me"; }
+        nearState.items = items;
+        renderNearList();
+        drawNearMap(myLat, myLon);
+      }).catch(function (err) {
+        nearState.loading = false;
+        if (btn) { btn.disabled = false; btn.textContent = "📍 Find crossings near me"; }
+        statusEl.textContent = "Could not look up nearby crossings: " + err.message;
+      });
+    }, function (err) {
+      nearState.loading = false;
+      if (btn) { btn.disabled = false; btn.textContent = "📍 Find crossings near me"; }
+      statusEl.textContent = err && err.code === 1
+        ? "Location permission was denied. Allow location access and try again."
+        : "Could not get your location. Try again in a moment.";
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   }
 
   function popupHtml(dot, lat, lon, meta) {
@@ -536,6 +698,8 @@
       });
       dotInput.addEventListener("change", renderFormInfo);
     }
+    var nearBtn = document.getElementById("rbcNearBtn");
+    if (nearBtn) nearBtn.addEventListener("click", openNearPicker);
     var form = document.getElementById("rbcForm");
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -547,13 +711,22 @@
       var dot = normalizeDot(dotEl.value);
       if (dot.length < 3) { msgEl.textContent = "Enter a DOT number first."; return; }
       msgEl.textContent = "Sending report…";
-      submitReport(dot, { role: roleEl ? roleEl.value : "driver", note: noteEl ? noteEl.value : "" })
+      var known = infoCache[dot] || null;
+      submitReport(dot, {
+        role: roleEl ? roleEl.value : "driver",
+        note: noteEl ? noteEl.value : "",
+        lat: known ? known.lat : null,
+        lon: known ? known.lon : null,
+        railroad: known ? known.railroad : null
+      })
         .then(function () {
           if (saveEl && saveEl.checked) addSaved(dot, infoCache[dot] || {});
           msgEl.textContent = "Reported. DOT #" + dot + " will show as blocked for " + REPORT_TTL_MIN + " minutes.";
           dotEl.value = "";
           if (noteEl) noteEl.value = "";
           if (saveEl) saveEl.checked = false;
+          nearState.selectedDot = null;
+          if (nearState.items.length) renderNearList();
           renderFormInfo();
         })
         .catch(function (err) { msgEl.textContent = err.message; });

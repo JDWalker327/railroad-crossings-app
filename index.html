@@ -253,6 +253,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <label for="rbcDot">DOT #</label>
         <input id="rbcDot" type="text" placeholder="e.g. 123456A" autocomplete="off">
         <div id="rbcCrossingInfo" class="rbc-info" aria-live="polite"></div>
+        <button id="rbcNearBtn" class="rbc-near-btn" type="button">📍 Don't know the DOT #? Find crossings near me</button>
+        <div id="rbcNear" class="rbc-near" hidden>
+          <div id="rbcNearMap" class="rbc-near-map"></div>
+          <div id="rbcNearList" class="rbc-near-list"></div>
+          <div id="rbcNearStatus" class="rbc-near-status" aria-live="polite"></div>
+        </div>
         <label for="rbcRole">Reporting as</label>
         <select id="rbcRole">
           <option value="driver">Driver</option>
