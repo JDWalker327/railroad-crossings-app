@@ -267,8 +267,8 @@
     var rep = activeReportFor(clean);
     var html = '<div class="rbc-popup">';
     if (rep) html += '<span class="rbc-badge">🚧 Blocked · ' + timeAgo(rep.created_at) + "</span> ";
-    html += '<button type="button" class="rbc-popup-btn" onclick="window.RBC.popupAction('' + clean + '',' + (lat == null ? "null" : Number(lat)) + ',' + (lon == null ? "null" : Number(lon)) + ')">' + (rep ? "Confirm still blocked" : "Report blocked") + "</button>";
-    if (!isSaved(clean)) html += ' <button type="button" class="rbc-popup-btn rbc-popup-btn-ghost" onclick="window.RBC.saveFromPopup('' + clean + '')">☆ Save crossing</button>';
+    html += '<button type="button" class="rbc-popup-btn" onclick="window.RBC.popupAction(\'' + clean + '\',' + (lat == null ? "null" : Number(lat)) + ',' + (lon == null ? "null" : Number(lon)) + ')">' + (rep ? "Confirm still blocked" : "Report blocked") + "</button>";
+    if (!isSaved(clean)) html += ' <button type="button" class="rbc-popup-btn rbc-popup-btn-ghost" onclick="window.RBC.saveFromPopup(\'' + clean + '\')">☆ Save crossing</button>';
     html += "</div>";
     return html;
   }
