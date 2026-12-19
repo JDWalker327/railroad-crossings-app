@@ -1779,7 +1779,7 @@ function renderLookupTable(rows, options = {}) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${mapLinkHtml(row.latitude, row.longitude)}</td>
-        <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>
+        <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>${window.RBC ? window.RBC.badgeHtml(row.dot_number) : ""}
         <td>${escHtml(row.railroad || row.railroad_abreviation || "")}</td>
         <td>${escHtml(row.mile_post_num ?? row.mile_post ?? row["mile-post"] ?? "")}</td>
         <td>${escHtml(row.planned_footage ?? "")}</td>
@@ -1816,7 +1816,7 @@ function renderLookupTable(rows, options = {}) {
   sortedRows.forEach((row) => {
     const tr = document.createElement("tr");
     tr.innerHTML = `
-      <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>
+      <td>${escHtml(row.dot_number ?? row["dot-number"] ?? "")}</td>${window.RBC ? window.RBC.badgeHtml(row.dot_number) : ""}
       <td class="locked-cell">—</td>
       <td class="locked-cell">—</td>
       <td class="locked-cell">—</td>
@@ -2291,7 +2291,8 @@ function renderMapMarkers(rows, filter) {
       `<strong>${escHtml(row.railroad || "Unknown")}</strong><br>` +
       `DOT #: ${escHtml(row.dot_number || "N/A")}<br>` +
       `Milepost: ${popupMilepost}<br>` +
-      `Subdivision: ${popupSubdivision}`
+      `Subdivision: ${popupSubdivision}` +
+      (window.RBC ? window.RBC.popupHtml(row.dot_number, lat, lon) : "")
     );
     marker.bindTooltip(formatMapMarkerInfoText(row, true), { direction: "top", opacity: 0.9, offset: [0, -8] });
     marker.on("click", () => openMapDirections(lat, lon));
@@ -2676,7 +2677,7 @@ function renderNearestMap(nearest, myLat, myLon) {
         html: '<span class="crossing-dot" style="background:#e67e22"></span>'
       })
     });
-    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : ""));
+    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : "") + (window.RBC ? window.RBC.popupHtml(item.row.dot_number, item.lat, item.lon) : ""));
     marker.on("click", () => openMapDirections(item.lat, item.lon));
     markers.addLayer(marker);
   });
