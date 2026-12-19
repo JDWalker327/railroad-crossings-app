@@ -1,10 +1,14 @@
 // POST /api/create-portal-session
 //
-// Creates a Stripe Billing Portal session for the Stripe customer matching
-// the signed-in user's email, and returns its redirect URL.
+// Returns the subscription management URL for the customer's email, looked up
+// from RevenueCat. RevenueCat knows which billing provider holds the active
+// subscription (RevenueCat Billing customer portal, Paddle Customer Portal,
+// Google Play, App Store) and hands back the right link, where the customer
+// can update their card or cancel.
 "use strict";
 
-const { getStripeClient, getAppUrl, isValidEmail } = require("./_stripe");
+const REVENUECAT_API = "https://api.revenuecat.com/v1";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -13,36 +17,43 @@ module.exports = async function handler(req, res) {
   }
 
   const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-  if (!isValidEmail(email)) {
+  if (!EMAIL_PATTERN.test(email)) {
     return res.status(400).json({ error: "A valid email address is required to manage your subscription." });
   }
 
-  let stripe;
-  let appUrl;
-  try {
-    stripe = getStripeClient();
-    appUrl = getAppUrl();
-  } catch (error) {
-    console.error("Stripe configuration error:", error.message);
-    return res.status(500).json({ error: "Billing portal is not configured. Please try again later." });
+  const secretKey = process.env.REVENUECAT_SECRET_KEY;
+  if (!secretKey) {
+    console.error("REVENUECAT_SECRET_KEY is not configured.");
+    return res.status(500).json({ error: "Subscription management is not configured yet. Please try again later." });
   }
 
   try {
-    const customers = await stripe.customers.list({ email, limit: 1 });
-    const customer = customers.data[0];
+    // The app's RevenueCat App User ID is the subscriber's email (lowercased).
+    const response = await fetch(
+      `${REVENUECAT_API}/subscribers/${encodeURIComponent(email.toLowerCase())}`,
+      {
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          Accept: "application/json",
+        },
+      }
+    );
 
-    if (!customer) {
-      return res.status(404).json({ error: "No subscription was found for this email address." });
+    if (!response.ok) {
+      console.error("RevenueCat subscriber lookup failed:", response.status);
+      return res.status(502).json({ error: "Unable to look up your subscription. Please try again." });
     }
 
-    const portalSession = await stripe.billingPortal.sessions.create({
-      customer: customer.id,
-      return_url: `${appUrl}/?billing=return`,
-    });
+    const data = await response.json();
+    const managementUrl = data?.subscriber?.management_url;
 
-    return res.status(200).json({ url: portalSession.url });
+    if (!managementUrl) {
+      return res.status(404).json({ error: "No active subscription was found for this email address." });
+    }
+
+    return res.status(200).json({ url: managementUrl });
   } catch (error) {
-    console.error("Error creating Stripe billing portal session:", error);
+    console.error("Error looking up the subscription management URL:", error);
     return res.status(500).json({ error: "Unable to open the billing portal. Please try again." });
   }
 };
