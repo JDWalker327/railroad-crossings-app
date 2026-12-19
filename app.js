@@ -2219,7 +2219,7 @@ async function loadMapCrossings(filter, bounds) {
 
   const buildQuery = (sampleFilter) =>
     buildFilteredQuery(
-      "dot_number, railroad, subdivision, latitude, longitude, mile_post_num",
+      "dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state",
       undefined,
       sampleFilter
     )
@@ -2276,6 +2276,8 @@ function renderMapMarkers(rows, filter) {
     if (isNaN(lat) || isNaN(lon)) return;
     const popupMilepost = escHtml(firstDefinedPropertyValue(row, MAP_MILEPOST_KEYS));
     const popupSubdivision = escHtml(firstDefinedPropertyValue(row, MAP_SUBDIVISION_KEYS));
+    const popupRoad = escHtml(row.road_name || "");
+    const popupCity = escHtml([row.city, row.state].filter(Boolean).join(", "));
 
     const marker = leaflet.marker([lat, lon], {
       keyboard: false,
@@ -2290,9 +2292,11 @@ function renderMapMarkers(rows, filter) {
     marker.bindPopup(
       `<strong>${escHtml(row.railroad || "Unknown")}</strong><br>` +
       `DOT #: ${escHtml(row.dot_number || "N/A")}<br>` +
+      (popupRoad ? `Road: ${popupRoad}<br>` : "") +
+      (popupCity ? `City: ${popupCity}<br>` : "") +
       `Milepost: ${popupMilepost}<br>` +
       `Subdivision: ${popupSubdivision}` +
-      (window.RBC ? window.RBC.popupHtml(row.dot_number, lat, lon) : "")
+      (window.RBC ? window.RBC.popupHtml(row.dot_number, lat, lon, row) : "")
     );
     marker.bindTooltip(formatMapMarkerInfoText(row, true), { direction: "top", opacity: 0.9, offset: [0, -8] });
     marker.on("click", () => openMapDirections(lat, lon));
@@ -2564,7 +2568,7 @@ function buildNearestQuery(tableName, myLat, myLon, radiusDeg) {
   return supabaseClient
     .schema("public")
     .from(tableName)
-    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num")
+    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state")
     .not("latitude", "is", null)
     .not("longitude", "is", null)
     .gte("latitude", myLat - radiusDeg)
@@ -2604,7 +2608,7 @@ async function loadAllCrossingsForNearest() {
   const rows = await fetchNearestFromAllTables((tableName) => supabaseClient
     .schema("public")
     .from(tableName)
-    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num")
+    .select("dot_number, railroad, subdivision, latitude, longitude, mile_post_num, road_name, city, state")
     .not("latitude", "is", null)
     .not("longitude", "is", null)
     .order("dot_number", { ascending: true })
@@ -2663,7 +2667,11 @@ function renderNearestMap(nearest, myLat, myLon) {
     const subdivision = escHtml(firstDefinedPropertyValue(item.row, MAP_SUBDIVISION_KEYS) || "");
     const dot = escHtml(String(item.row.dot_number || ""));
     const dist = item.miles < 0.1 ? "&lt; 0.1 mi" : item.miles.toFixed(1) + " mi";
+    const nearestRoad = escHtml(item.row.road_name || "");
+    const nearestCity = escHtml([item.row.city, item.row.state].filter(Boolean).join(", "));
     const subLine = [
+      nearestRoad ? "Road: " + nearestRoad : "",
+      nearestCity ? "City: " + nearestCity : "",
       subdivision ? "Subdivision: " + subdivision : "",
       milepost ? "Milepost: " + milepost : "",
       dot ? "DOT: " + dot : ""
@@ -2677,7 +2685,7 @@ function renderNearestMap(nearest, myLat, myLon) {
         html: '<span class="crossing-dot" style="background:#e67e22"></span>'
       })
     });
-    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : "") + (window.RBC ? window.RBC.popupHtml(item.row.dot_number, item.lat, item.lon) : ""));
+    marker.bindPopup("<strong>" + escHtml(String(item.row.railroad || "Unknown railroad")) + "</strong><br>Distance: " + dist + (subLine ? "<br>" + subLine : "") + (window.RBC ? window.RBC.popupHtml(item.row.dot_number, item.lat, item.lon, item.row) : ""));
     marker.on("click", () => openMapDirections(item.lat, item.lon));
     markers.addLayer(marker);
   });
