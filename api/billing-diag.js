@@ -57,7 +57,7 @@ async function rcDiag(email) {
       httpStatus: res.status,
       subscriberFound: !!sub,
       entitlements: sub?.entitlements || null,
-      subscriptions: sub?.subscriptions ? Object.keys(sub.subscriptions) : null,
+      subscriptions: sub?.subscriptions || null,
       managementUrlPresent: !!sub?.management_url,
       firstSeen: sub?.first_seen || null,
       lastSeen: sub?.last_seen || null,
