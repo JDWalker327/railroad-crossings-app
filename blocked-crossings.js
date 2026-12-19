@@ -61,6 +61,136 @@
     });
   }
 
+  // ── Crossing insight: road, city, railroad, subdivision, milepost ──
+  var INFO_SELECT = "dot_number,road_name,city,state,railroad,railroad_abreviation,subdivision,mile_post_num,latitude,longitude";
+  var FRA_CROSSING_API = "https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Railroad_Grade_Crossings/FeatureServer/0/query";
+  var FRA_RAILROAD_NAMES = {
+    UP: "Union Pacific", BNSF: "BNSF Railway", CSX: "CSX Transportation", NS: "Norfolk Southern",
+    CN: "Canadian National", CPKC: "CPKC", KCS: "Kansas City Southern", FXE: "Ferromex", FEC: "Florida East Coast"
+  };
+  var infoCache = {};
+  var infoPending = {};
+  var popupMeta = {};
+
+  function cleanText(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return "";
+    if (s.indexOf(String.fromCharCode(92)) !== -1 || s.charAt(0) === "#") return "";
+    var letters = s.toLowerCase().replace(/[^a-z]/g, "");
+    if (letters === "na" || letters === "none" || letters === "unknown" || letters === "null") return "";
+    return s;
+  }
+  function titleCase(v) {
+    var s = cleanText(v).toLowerCase();
+    var out = "";
+    for (var i = 0; i < s.length; i++) {
+      out += (i === 0 || s.charAt(i - 1) === " ") ? s.charAt(i).toUpperCase() : s.charAt(i);
+    }
+    return out;
+  }
+  function infoFromRow(row) {
+    if (!row) return null;
+    var road = cleanText(row.road_name);
+    var city = cleanText(row.city);
+    var state = titleCase(row.state);
+    var railroad = cleanText(row.railroad) || cleanText(row.railroad_abreviation);
+    var subdivision = cleanText(row.subdivision);
+    var milepost = cleanText(row.mile_post_num == null ? "" : row.mile_post_num);
+    var lat = row.latitude == null || row.latitude === "" ? null : Number(row.latitude);
+    var lon = row.longitude == null || row.longitude === "" ? null : Number(row.longitude);
+    if (!road && !city && !railroad && !subdivision && !milepost) return null;
+    return {
+      road: road, city: city, state: state, railroad: railroad, subdivision: subdivision, milepost: milepost,
+      lat: lat == null || isNaN(lat) ? null : lat, lon: lon == null || isNaN(lon) ? null : lon
+    };
+  }
+  function lookupFraInfo(dot) {
+    var params = new URLSearchParams({
+      where: "CrossingID='" + normalizeDot(dot) + "'",
+      outFields: "CrossingID,RailroadCode,RailroadSubdivision,HighwayName,CITYNAME,STATENAME,RailroadMilepostNumber,LATITUDE,Longitude",
+      returnGeometry: "false",
+      f: "json"
+    });
+    return fetch(FRA_CROSSING_API + "?" + params.toString())
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (json) {
+        var a = json && json.features && json.features[0] ? json.features[0].attributes : null;
+        if (!a) return null;
+        var code = cleanText(a.RailroadCode).toUpperCase();
+        return infoFromRow({
+          road_name: a.HighwayName, city: a.CITYNAME, state: a.STATENAME,
+          railroad: FRA_RAILROAD_NAMES[code] || code,
+          subdivision: a.RailroadSubdivision, mile_post_num: a.RailroadMilepostNumber,
+          latitude: a.LATITUDE, longitude: a.Longitude
+        });
+      })
+      .catch(function () { return null; });
+  }
+  function lookupCrossingInfo(dot) {
+    var clean = normalizeDot(dot);
+    if (!clean) return Promise.resolve(null);
+    if (infoCache[clean] !== undefined) return Promise.resolve(infoCache[clean]);
+    if (infoPending[clean]) return infoPending[clean];
+    infoPending[clean] = api("railroads?select=" + INFO_SELECT + "&dot_number=ilike." + encodeURIComponent(clean) + "&limit=1")
+      .then(function (rows) { return rows && rows[0] ? infoFromRow(rows[0]) : lookupFraInfo(clean); })
+      .catch(function () { return lookupFraInfo(clean); })
+      .then(function (info) { infoCache[clean] = info; delete infoPending[clean]; return info; });
+    return infoPending[clean];
+  }
+  function prefetchInfos(dots) {
+    var missing = [];
+    (dots || []).forEach(function (d) {
+      var c = normalizeDot(d);
+      if (c && infoCache[c] === undefined && missing.indexOf(c) === -1) missing.push(c);
+    });
+    if (!missing.length) return;
+    var batch = missing.slice(0, 80);
+    var list = batch.map(function (d) { return encodeURIComponent(d); }).join(",");
+    api("railroads?select=" + INFO_SELECT + "&dot_number=in.(" + list + ")&limit=200")
+      .then(function (rows) {
+        (rows || []).forEach(function (r) {
+          var c = normalizeDot(r.dot_number);
+          var info = infoFromRow(r);
+          if (c && info) infoCache[c] = info;
+        });
+      })
+      .catch(function () {})
+      .then(function () {
+        var rest = batch.filter(function (d) { return infoCache[d] === undefined; });
+        return Promise.all(rest.slice(0, 5).map(function (d) { return lookupCrossingInfo(d); }));
+      })
+      .then(function () {
+        batch.forEach(function (d) { if (infoCache[d] === undefined) infoCache[d] = null; });
+        render();
+      });
+  }
+  function placeText(info) {
+    if (!info) return "";
+    var place = [info.city, info.state].filter(Boolean).join(", ");
+    return [info.road, place].filter(Boolean).join(" · ");
+  }
+  function detailText(info) {
+    if (!info) return "";
+    var parts = [];
+    if (info.railroad) parts.push(info.railroad);
+    if (info.subdivision) parts.push(info.subdivision);
+    if (info.milepost) parts.push("MP " + info.milepost);
+    return parts.join(" · ");
+  }
+  function dotLine(dot, info, fallbackRailroad) {
+    var clean = normalizeDot(dot);
+    var parts = ["DOT #" + clean];
+    var railroad = info && info.railroad ? info.railroad : cleanText(fallbackRailroad);
+    if (railroad) parts.push(railroad);
+    if (info && info.subdivision) parts.push(info.subdivision);
+    if (info && info.milepost) parts.push("MP " + info.milepost);
+    return parts.join(" · ");
+  }
+  function savedInfo(s) {
+    if (!s || (!s.road && !s.city && !s.railroad)) return null;
+    return { road: s.road || "", city: s.city || "", state: s.state || "", railroad: s.railroad || "", subdivision: "", milepost: "" };
+  }
+
   function loadActive() {
     var nowIso = new Date().toISOString();
     var path = TABLE + "?select=id,dot_number,lat,lon,railroad,role,note,status,confirm_count,expires_at,created_at"
@@ -127,7 +257,16 @@
   function addSaved(dot, meta) {
     var c = normalizeDot(dot);
     if (!c || isSaved(c)) return;
-    saved.push({ dot: c, railroad: meta && meta.railroad ? meta.railroad : "", lat: meta && meta.lat != null ? Number(meta.lat) : null, lon: meta && meta.lon != null ? Number(meta.lon) : null });
+    var m = meta || {};
+    saved.push({
+      dot: c,
+      railroad: m.railroad ? String(m.railroad) : "",
+      road: m.road ? String(m.road) : "",
+      city: m.city ? String(m.city) : "",
+      state: m.state ? String(m.state) : "",
+      lat: m.lat != null ? Number(m.lat) : null,
+      lon: m.lon != null ? Number(m.lon) : null
+    });
     persistSaved();
     render();
   }
@@ -174,9 +313,12 @@
       if (!rep || seen.indexOf(rep.id) !== -1) return;
       seen.push(rep.id);
       persistSeen();
-      showBanner("🚧 Train blocking DOT #" + s.dot + (s.railroad ? " (" + s.railroad + ")" : "") + " — one of your saved crossings.");
+      var info = infoCache[s.dot] || savedInfo(s);
+      var label = placeText(info) || ("DOT #" + s.dot);
+      var rail = info && info.railroad ? info.railroad : s.railroad;
+      showBanner("🚧 Train blocking " + label + (rail ? " (" + rail + ")" : "") + " — one of your saved crossings.");
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification("Crossing blocked", { body: "DOT #" + s.dot + " — " + (s.railroad || "your saved crossing") + " is reported blocked." }); } catch (e) {}
+        try { new Notification("Crossing blocked", { body: label + (rail ? " · " + rail : "") + " is reported blocked." }); } catch (e) {}
       }
     });
   }
@@ -190,7 +332,7 @@
     return b;
   }
 
-  function makeRow(title, sub, subClass) {
+  function makeRow(title, meta, sub, subClass) {
     var row = document.createElement("div");
     row.className = "rbc-row";
     var info = document.createElement("div");
@@ -198,11 +340,19 @@
     var t = document.createElement("div");
     t.className = "rbc-row-title";
     t.textContent = title;
-    var s = document.createElement("div");
-    s.className = "rbc-row-sub" + (subClass ? " " + subClass : "");
-    s.textContent = sub;
     info.appendChild(t);
-    info.appendChild(s);
+    if (meta) {
+      var m = document.createElement("div");
+      m.className = "rbc-row-meta";
+      m.textContent = meta;
+      info.appendChild(m);
+    }
+    if (sub) {
+      var s = document.createElement("div");
+      s.className = "rbc-row-sub" + (subClass ? " " + subClass : "");
+      s.textContent = sub;
+      info.appendChild(s);
+    }
     row.appendChild(info);
     return row;
   }
@@ -214,14 +364,18 @@
     if (statusEl) statusEl.textContent = statusMsg;
     if (!savedEl || !activeEl) return;
 
+    prefetchInfos(saved.map(function (s) { return s.dot; }).concat(reports.map(function (r) { return r.dot_number; })));
+
     savedEl.innerHTML = "";
     if (!saved.length) {
       savedEl.innerHTML = '<p class="rbc-empty">No saved crossings yet. Tick "Save this crossing" when you report, or use the Save button on a map popup.</p>';
     } else {
       saved.forEach(function (s) {
         var rep = activeReportFor(s.dot);
+        var info = infoCache[s.dot] || savedInfo(s);
         var row = makeRow(
-          "DOT #" + s.dot + (s.railroad ? " · " + s.railroad : ""),
+          placeText(info) || ("DOT #" + s.dot + (s.railroad ? " · " + s.railroad : "")),
+          dotLine(s.dot, info, s.railroad),
           rep ? "🚧 Reported blocked " + timeAgo(rep.created_at) + " · " + minsLeft(rep.expires_at) : "No report",
           rep ? "rbc-blocked" : ""
         );
@@ -236,11 +390,12 @@
       activeEl.innerHTML = '<p class="rbc-empty">No active blocked-crossing reports right now.</p>';
     } else {
       reports.forEach(function (rep) {
+        var info = infoCache[rep.dot_number] || null;
         var confirms = rep.confirm_count || 1;
         var sub = "🚧 " + timeAgo(rep.created_at) + " · " + confirms + " confirm" + (confirms === 1 ? "" : "s") + " · " + minsLeft(rep.expires_at);
         if (rep.role === "responder") sub += " · first responder";
         if (rep.note) sub += ' · "' + rep.note + '"';
-        var row = makeRow("DOT #" + rep.dot_number + (rep.railroad ? " · " + rep.railroad : ""), sub, "rbc-blocked");
+        var row = makeRow(placeText(info) || ("DOT #" + rep.dot_number + (rep.railroad ? " · " + rep.railroad : "")), dotLine(rep.dot_number, info, rep.railroad), sub, "rbc-blocked");
         row.appendChild(actionButton("Still blocked", function () { confirmReport(rep); }));
         row.appendChild(actionButton("Cleared", function () { clearReport(rep); }));
         activeEl.appendChild(row);
@@ -261,9 +416,55 @@
     if (m) m.style.display = "none";
   }
 
-  function popupHtml(dot, lat, lon) {
+  function renderFormInfo() {
+    var el = document.getElementById("rbcCrossingInfo");
+    var dotEl = document.getElementById("rbcDot");
+    if (!el || !dotEl) return;
+    var dot = normalizeDot(dotEl.value);
+    el.innerHTML = "";
+    el.className = "rbc-info";
+    if (dot.length < 3) return;
+    if (infoCache[dot] === undefined) {
+      el.className = "rbc-info rbc-info-loading";
+      el.textContent = "Looking up crossing…";
+      lookupCrossingInfo(dot).then(function () {
+        if (normalizeDot(dotEl.value) === dot) renderFormInfo();
+      });
+      return;
+    }
+    var info = infoCache[dot];
+    if (!info) {
+      el.className = "rbc-info rbc-info-missing";
+      el.textContent = "No crossing found for DOT #" + dot + ". Check the number — you can still report it if you're sure.";
+      return;
+    }
+    var place = document.createElement("div");
+    place.className = "rbc-info-place";
+    place.textContent = placeText(info) || ("Crossing " + dot);
+    el.appendChild(place);
+    var detail = document.createElement("div");
+    detail.className = "rbc-info-detail";
+    detail.textContent = dotLine(dot, info);
+    el.appendChild(detail);
+    var rep = activeReportFor(dot);
+    if (rep) {
+      var st = document.createElement("div");
+      st.className = "rbc-info-status";
+      st.textContent = "🚧 Already reported blocked " + timeAgo(rep.created_at) + " · " + minsLeft(rep.expires_at);
+      el.appendChild(st);
+    }
+  }
+
+  function popupHtml(dot, lat, lon, meta) {
     var clean = normalizeDot(dot);
     if (!clean) return "";
+    if (meta) {
+      var m = infoFromRow({
+        road_name: meta.road_name, city: meta.city, state: meta.state, railroad: meta.railroad,
+        subdivision: meta.subdivision, mile_post_num: meta.mile_post_num, latitude: lat, longitude: lon
+      });
+      if (m) popupMeta[clean] = m;
+    }
     var rep = activeReportFor(clean);
     var html = '<div class="rbc-popup">';
     if (rep) html += '<span class="rbc-badge">🚧 Blocked · ' + timeAgo(rep.created_at) + "</span> ";
@@ -288,8 +489,32 @@
   }
 
   function saveFromPopup(dot) {
-    addSaved(dot);
-    showBanner("Saved DOT #" + normalizeDot(dot) + " — you will be alerted when it is reported blocked.");
+    var clean = normalizeDot(dot);
+    var known = infoCache[clean] || popupMeta[clean] || null;
+    if (known) {
+      addSaved(clean, known);
+      showBanner("Saved " + (placeText(known) || ("DOT #" + clean)) + " — you will be alerted when it is reported blocked.");
+      return;
+    }
+    addSaved(clean, {});
+    showBanner("Saved DOT #" + clean + " — you will be alerted when it is reported blocked.");
+    lookupCrossingInfo(clean).then(function (info) {
+      if (!info) return;
+      saved = saved.map(function (s) {
+        if (s.dot !== clean) return s;
+        return {
+          dot: s.dot,
+          railroad: s.railroad || info.railroad || "",
+          road: s.road || info.road || "",
+          city: s.city || info.city || "",
+          state: s.state || info.state || "",
+          lat: s.lat != null ? s.lat : info.lat,
+          lon: s.lon != null ? s.lon : info.lon
+        };
+      });
+      persistSaved();
+      render();
+    });
   }
 
   function wire() {
@@ -302,6 +527,15 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && modal && modal.style.display !== "none") closeModal();
     });
+    var dotInput = document.getElementById("rbcDot");
+    if (dotInput) {
+      var dotTimer = null;
+      dotInput.addEventListener("input", function () {
+        if (dotTimer) clearTimeout(dotTimer);
+        dotTimer = setTimeout(renderFormInfo, 350);
+      });
+      dotInput.addEventListener("change", renderFormInfo);
+    }
     var form = document.getElementById("rbcForm");
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
@@ -315,17 +549,19 @@
       msgEl.textContent = "Sending report…";
       submitReport(dot, { role: roleEl ? roleEl.value : "driver", note: noteEl ? noteEl.value : "" })
         .then(function () {
-          if (saveEl && saveEl.checked) addSaved(dot);
+          if (saveEl && saveEl.checked) addSaved(dot, infoCache[dot] || {});
           msgEl.textContent = "Reported. DOT #" + dot + " will show as blocked for " + REPORT_TTL_MIN + " minutes.";
           dotEl.value = "";
           if (noteEl) noteEl.value = "";
           if (saveEl) saveEl.checked = false;
+          renderFormInfo();
         })
         .catch(function (err) { msgEl.textContent = err.message; });
     });
   }
 
   window.RBC = {
+    info: lookupCrossingInfo,
     popupHtml: popupHtml,
     badgeHtml: badgeHtml,
     popupAction: popupAction,
