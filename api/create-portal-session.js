@@ -1,14 +1,65 @@
 // POST /api/create-portal-session
 //
-// Returns the subscription management URL for the customer's email, looked up
-// from RevenueCat. RevenueCat knows which billing provider holds the active
-// subscription (RevenueCat Billing customer portal, Paddle Customer Portal,
-// Google Play, App Store) and hands back the right link, where the customer
-// can update their card or cancel.
+// Returns a subscription management URL for the customer's email, where they
+// can update their card or cancel. RevenueCat knows the right link for
+// purchases it manages (web billing/Paddle, Play, App Store); subscriptions
+// bought through Stripe Checkout fall back to the Stripe Billing Portal.
 "use strict";
 
 const REVENUECAT_API = "https://api.revenuecat.com/v1";
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function revenueCatManagementUrl(email, secretKey) {
+  const response = await fetch(
+    `${REVENUECAT_API}/subscribers/${encodeURIComponent(email.toLowerCase())}`,
+    {
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        Accept: "application/json",
+      },
+    }
+  );
+
+  if (!response.ok) {
+    console.error("RevenueCat subscriber lookup failed:", response.status);
+    return null;
+  }
+
+  const data = await response.json().catch(() => null);
+  const url = data?.subscriber?.management_url;
+  return typeof url === "string" && url ? url : null;
+}
+
+async function stripePortalUrl(email) {
+  const { getStripeClient, getAppUrl } = require("./_stripe");
+
+  let stripe;
+  let appUrl;
+  try {
+    stripe = getStripeClient();
+    appUrl = getAppUrl();
+  } catch (error) {
+    console.error("Stripe configuration error:", error.message);
+    return { error: "Billing portal is not configured. Please try again later.", status: 500 };
+  }
+
+  // Stripe's email filter is an exact match, so try the address as typed and lowercased.
+  let customer = null;
+  for (const candidate of [...new Set([email, email.toLowerCase()])]) {
+    const customers = await stripe.customers.list({ email: candidate, limit: 1 });
+    if (customers.data[0]) {
+      customer = customers.data[0];
+      break;
+    }
+  }
+  if (!customer) return { error: null, status: 404 };
+
+  const session = await stripe.billingPortal.sessions.create({
+    customer: customer.id,
+    return_url: `${appUrl}/?billing=return`,
+  });
+  return { url: session.url };
+}
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") {
@@ -22,36 +73,20 @@ module.exports = async function handler(req, res) {
   }
 
   const secretKey = process.env.REVENUECAT_SECRET_KEY;
-  if (!secretKey) {
-    console.error("REVENUECAT_SECRET_KEY is not configured.");
-    return res.status(500).json({ error: "Subscription management is not configured yet. Please try again later." });
-  }
 
   try {
-    // The app's RevenueCat App User ID is the subscriber's email (lowercased).
-    const response = await fetch(
-      `${REVENUECAT_API}/subscribers/${encodeURIComponent(email.toLowerCase())}`,
-      {
-        headers: {
-          Authorization: `Bearer ${secretKey}`,
-          Accept: "application/json",
-        },
-      }
-    );
-
-    if (!response.ok) {
-      console.error("RevenueCat subscriber lookup failed:", response.status);
-      return res.status(502).json({ error: "Unable to look up your subscription. Please try again." });
+    // 1. RevenueCat-managed purchases (web billing/Paddle, Play, App Store).
+    if (secretKey) {
+      const managementUrl = await revenueCatManagementUrl(email, secretKey);
+      if (managementUrl) return res.status(200).json({ url: managementUrl });
     }
 
-    const data = await response.json();
-    const managementUrl = data?.subscriber?.management_url;
+    // 2. Stripe Checkout purchases (the app's own /api/create-checkout-session).
+    const stripeResult = await stripePortalUrl(email);
+    if (stripeResult.url) return res.status(200).json({ url: stripeResult.url });
+    if (stripeResult.error) return res.status(stripeResult.status).json({ error: stripeResult.error });
 
-    if (!managementUrl) {
-      return res.status(404).json({ error: "No active subscription was found for this email address." });
-    }
-
-    return res.status(200).json({ url: managementUrl });
+    return res.status(404).json({ error: "No subscription was found for this email address." });
   } catch (error) {
     console.error("Error looking up the subscription management URL:", error);
     return res.status(500).json({ error: "Unable to open the billing portal. Please try again." });
