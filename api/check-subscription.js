@@ -46,10 +46,12 @@ async function revenueCatStatus(email) {
     for (const [name, info] of Object.entries(entitlements)) {
       const expires = info?.expires_date;
       if (!expires || new Date(expires).getTime() > Date.now()) {
-        return { active: true, entitlement: name };
+        return { active: true, entitlement: name, billingIssue: false };
       }
     }
-    return { active: false, entitlement: null };
+    const subs = data?.subscriber?.subscriptions || {};
+    const billingIssue = Object.values(subs).some((s) => !!s?.billing_issues_detected_at);
+    return { active: false, entitlement: null, billingIssue };
   } catch (error) {
     console.error("RevenueCat lookup failed:", error?.message || error);
     return { active: false, entitlement: null, error: true };
@@ -77,6 +79,7 @@ module.exports = async function handler(req, res) {
     source,
     status: stripe.status,
     entitlement: revenueCat.entitlement,
+    billingIssue: !!revenueCat.billingIssue,
     checkedRevenueCat: !revenueCat.error,
   });
 };
