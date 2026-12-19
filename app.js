@@ -427,6 +427,25 @@ async function checkEntitlements() {
     }
   }
 
+  // Stripe Checkout subscriptions: confirm server-side using the email on
+  // file so a paying subscriber unlocks even when RevenueCat hasn't synced.
+  try {
+    const storedEmail = getStoredUserEmail();
+    if (isValidEmail(storedEmail) && typeof fetch === "function") {
+      const resp = await fetch("/api/check-subscription", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: storedEmail }),
+      });
+      if (resp.ok) {
+        const data = await resp.json().catch(() => null);
+        if (data?.active) pro = true;
+      }
+    }
+  } catch (e) {
+    console.warn("Stripe subscription check skipped:", e);
+  }
+
   // Google Play Billing (Android TWA): an active Play subscription also
   // grants Pro. Never accidentally unlock — stay false when unknown.
   try {
