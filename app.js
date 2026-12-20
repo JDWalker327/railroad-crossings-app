@@ -2129,6 +2129,106 @@ function renderBlockedCrossingMarkers() {
   }
 }
 window.refreshMapBlockedMarkers = renderBlockedCrossingMarkers;
+
+let mapClosureLayer = null;
+const closureMarkerInfoCache = {};
+let closureMarkerRenderToken = 0;
+
+function renderPlannedClosureMarkers() {
+  const legendEl = document.getElementById("mapClosureLegend");
+  const legendLabel = document.getElementById("mapClosureLegendLabel");
+  if (!mapLeafletInstance) return;
+  const leaflet = getLeafletGlobal();
+  if (!leaflet) return;
+  if (typeof mapLeafletInstance.createPane === "function" && !mapLeafletInstance.getPane("rpcClosurePane")) {
+    mapLeafletInstance.createPane("rpcClosurePane");
+    const p = mapLeafletInstance.getPane("rpcClosurePane");
+    if (p) p.style.zIndex = "690";
+  }
+  const closures = window.RPC && typeof window.RPC.closures === "function" ? window.RPC.closures() : [];
+
+  if (!mapClosureLayer || !mapLeafletInstance.hasLayer(mapClosureLayer)) {
+    mapClosureLayer = leaflet.layerGroup().addTo(mapLeafletInstance);
+  }
+  mapClosureLayer.clearLayers();
+  const token = ++closureMarkerRenderToken;
+  let drawn = 0;
+  const pendingDots = [];
+
+  const drawMarker = (c, lat, lon, info) => {
+    const road = (info && info.road) || c.road_name || "";
+    const cityState = info
+      ? [info.city, info.state].filter(Boolean).join(", ")
+      : [c.city, c.state].filter(Boolean).join(", ");
+    const st = window.RPC && window.RPC.stateOf ? window.RPC.stateOf(c) : "scheduled";
+    const fmt = window.RPC && window.RPC.fmtDateTime ? window.RPC.fmtDateTime : (v) => v || "";
+    const statusText = st === "closed" ? "Closed now" : st === "overdue" ? "Closed — past expected reopen" : "Scheduled closure";
+    const when = st === "scheduled"
+      ? "Closes " + fmt(c.closure_start) + " · reopens " + fmt(c.closure_end)
+      : "Closes " + fmt(c.closure_start) + " · expected reopen " + fmt(c.closure_end);
+    const marker = leaflet.marker([lat, lon], {
+      keyboard: false,
+      pane: "rpcClosurePane",
+      zIndexOffset: 1200,
+      icon: leaflet.divIcon({
+        className: "rpc-map-closure-marker",
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+        html: '<span class="rpc-map-closure-pin">⛔</span>'
+      })
+    });
+    marker.bindPopup(
+      "<strong>⛔ Road closed for work</strong><br>" +
+      (road ? escHtml(road) + "<br>" : "") +
+      (cityState ? escHtml(cityState) + "<br>" : "") +
+      "DOT #: " + escHtml(c.dot_number || "N/A") + "<br>" +
+      "<strong>" + escHtml(statusText) + "</strong><br>" +
+      escHtml(when) + "<br>" +
+      (c.detour ? "Detour: " + escHtml(c.detour) + "<br>" : "") +
+      (c.contact_phone ? "Contact: " + escHtml(c.contact_phone) : "")
+    );
+    mapClosureLayer.addLayer(marker);
+    drawn++;
+  };
+
+  closures.forEach((c) => {
+    const st = window.RPC && window.RPC.stateOf ? window.RPC.stateOf(c) : "scheduled";
+    if (st === "reopened" || st === "cancelled") return;
+    const dot = String(c.dot_number || "");
+    let lat = c.lat == null ? NaN : Number(c.lat);
+    let lon = c.lon == null ? NaN : Number(c.lon);
+    const cached = closureMarkerInfoCache[dot];
+    if ((isNaN(lat) || isNaN(lon)) && cached) {
+      lat = cached.lat;
+      lon = cached.lon;
+    }
+    if (!isNaN(lat) && !isNaN(lon)) {
+      drawMarker(c, lat, lon, cached || null);
+    }
+    if (cached === undefined && dot && window.RBC && typeof window.RBC.info === "function" && pendingDots.indexOf(dot) === -1) {
+      pendingDots.push(dot);
+      window.RBC.info(dot).then((info) => {
+        closureMarkerInfoCache[dot] =
+          info && info.lat != null && info.lon != null
+            ? { lat: info.lat, lon: info.lon, road: info.road, city: info.city, state: info.state }
+            : null;
+        if (token === closureMarkerRenderToken) renderPlannedClosureMarkers();
+      }).catch(() => {
+        closureMarkerInfoCache[dot] = null;
+      });
+    }
+  });
+
+  if (legendEl) {
+    if (drawn > 0) {
+      legendEl.style.display = "inline-flex";
+      if (legendLabel) legendLabel.textContent = drawn + " closed for work";
+    } else {
+      legendEl.style.display = "none";
+    }
+  }
+}
+window.refreshMapClosureMarkers = renderPlannedClosureMarkers;
 let activeMapFilter = { type: "all", key: "all", label: "All Railroads" };
 let activeMapSubdivision = "";
 let allMapRows = [];
@@ -3184,7 +3284,9 @@ function openMapModal() {
     initMapLeaflet();
     if (!mapLeafletInstance) return;
     renderBlockedCrossingMarkers();
+    renderPlannedClosureMarkers();
     if (window.RBC && typeof window.RBC.refresh === "function") window.RBC.refresh();
+    if (window.RPC && typeof window.RPC.refresh === "function") window.RPC.refresh();
     initShowMyLocation();
     // Wait one frame plus a short delay to ensure modal dimensions settle
     // before invalidating size and fitting marker bounds.

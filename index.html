@@ -106,6 +106,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <button id="mapBtn" class="map-btn" type="button">🗺️ Map</button>
       <button id="nearestBtn" class="map-btn" type="button">📍 Nearest Crossings</button>
       <button id="rbcBtn" class="map-btn" type="button">🚧 Blocked</button>
+      <button id="pcBtn" class="map-btn" type="button">⛔ Road Closures</button>
       <a id="facebookLink" class="map-btn" href="https://www.facebook.com/profile.php?id=61594238793951" target="_blank" rel="noopener">📌 Facebook</a>
     </div>
 
@@ -239,6 +240,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <span class="rbc-map-blocked-legend-pin">🚧</span>
           <span id="mapBlockedLegendLabel" class="map-legend-text"></span>
         </span>
+        <span id="mapClosureLegend" class="map-legend rbc-map-blocked-legend rpc-map-closure-legend" style="display:none;">
+          <span class="rbc-map-blocked-legend-pin">⛔</span>
+          <span id="mapClosureLegendLabel" class="map-legend-text"></span>
+        </span>
       </div>
 
       <div id="mapContainer" class="map-container"></div>
@@ -282,6 +287,67 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
   </div>
 
+  <!-- Road Closures modal (planned closures) -->
+  <div id="pcModal" class="rbc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
+    <div class="rbc-modal-inner">
+      <div class="rbc-modal-header">
+        <h2 id="pcTitle">⛔ Road Closures</h2>
+        <button id="pcClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p class="rbc-note">Planned closures for railroad work. Posted closures show on the map for everyone — drivers, EMS and agencies. This is separate from the 12-minute "Blocked" reports.</p>
+      <form id="pcForm">
+        <label for="pcDot">DOT #</label>
+        <input id="pcDot" type="text" placeholder="e.g. 123456A" autocomplete="off">
+        <div id="pcInfo" class="rbc-info" aria-live="polite"></div>
+        <button id="pcNearBtn" class="rbc-near-btn" type="button">📍 Don't know the DOT #? Find crossings near me</button>
+        <div id="pcNear" class="rbc-near" hidden>
+          <div id="pcNearList" class="rbc-near-list"></div>
+          <div id="pcNearStatus" class="rbc-near-status" aria-live="polite"></div>
+        </div>
+        <label for="pcRoadType">Road type</label>
+        <select id="pcRoadType">
+          <option value="">Select road type…</option>
+          <option value="state">State highway (permit + 30-day notice)</option>
+          <option value="county">County or local road</option>
+        </select>
+        <div id="pcRoadTypeHint" class="rpc-hint"></div>
+        <div id="pcStateFields" hidden>
+          <label for="pcPermit">Permit status</label>
+          <select id="pcPermit">
+            <option value="not_requested">Not requested yet</option>
+            <option value="requested">Permit requested</option>
+            <option value="approved">Permit approved</option>
+          </select>
+        </div>
+        <label for="pcNotified" id="pcNotifiedLabel">Date the state highway department was notified</label>
+        <input id="pcNotified" type="date">
+        <div id="pc30day" class="rpc-hint rpc-hint-warn"></div>
+        <label for="pcStart">Closure starts</label>
+        <input id="pcStart" type="datetime-local">
+        <label for="pcEnd">Expected to reopen</label>
+        <input id="pcEnd" type="datetime-local">
+        <label for="pcDetour">Detour</label>
+        <input id="pcDetour" type="text" maxlength="200" placeholder="e.g. Detour via LA 424 to Main St">
+        <label for="pcContactName">Contact name (optional)</label>
+        <input id="pcContactName" type="text" maxlength="80" placeholder="e.g. J. Smith, Track Source">
+        <label for="pcContactPhone">Contact phone (optional)</label>
+        <input id="pcContactPhone" type="text" maxlength="40" placeholder="e.g. 555-123-4567">
+        <button id="pcSubmit" type="submit">Post closure</button>
+        <div id="pcFormMsg" aria-live="polite"></div>
+      </form>
+      <h3>Active &amp; upcoming closures</h3>
+      <div id="pcList"></div>
+      <div id="pcNoticeWrap" hidden>
+        <h3 id="pcNoticeTitle">Notice</h3>
+        <textarea id="pcNoticeText" class="rpc-notice-text" readonly rows="10"></textarea>
+        <div class="rpc-notice-actions">
+          <button id="pcCopyNotice" class="rbc-popup-btn" type="button">Copy notice</button>
+          <button id="pcEmailNotice" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Open in email</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <!-- RevenueCat Web Billing loads Paddle as its checkout element provider,
        so Paddle.js must be present before the RevenueCat SDK initializes. -->
@@ -291,6 +357,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
   <script src="blocked-crossings.js"></script>
+  <script src="planned-closures.js"></script>
 
   <footer style="text-align:center; margin-top:20px;">
     <p>&copy; 2026 MJ Construction. All rights reserved.</p>
