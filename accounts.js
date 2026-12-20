@@ -27,6 +27,7 @@
   var state = { session: null, account: null, loading: true };
   var listeners = [];
   var pending = null;
+  var linkError = readLinkError();
 
   function byId(id) {
     return document.getElementById(id);
@@ -40,6 +41,19 @@
     var d = new Date(iso);
     if (isNaN(d.getTime())) return "";
     return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+  function readLinkError() {
+    try {
+      var raw = String(window.location.hash || "").replace(/^#/, "") ||
+        String(window.location.search || "").replace(/^\?/, "");
+      if (!raw) return null;
+      var params = new URLSearchParams(raw);
+      var desc = params.get("error_description") || params.get("error");
+      if (!desc) return null;
+      return String(desc).replace(/\+/g, " ");
+    } catch (e) {
+      return null;
+    }
   }
   function savePending(p) {
     pending = p || null;
@@ -316,6 +330,9 @@
       if (btn) btn.textContent = "Account";
       if (bar) bar.textContent = "";
       renderSignedOut();
+      if (linkError) {
+        setMsg("accMsg", "That sign-in link didn't work (" + linkError + "). Enter the 6-digit code from the email instead, or send a new code.");
+      }
       return;
     }
 
@@ -389,7 +406,7 @@
       sendCode(email, type, company).then(function () {
         renderSignedOut();
         setMsg("accMsg", "");
-        setMsg("accCodeMsg", "Check your email. Enter the code below, or just tap the link in the email on this device.");
+        setMsg("accCodeMsg", "Check your email. Type the 6-digit code below to sign in. (The link only works if you open it on this device.)");
         var codeEl = byId("accCode");
         if (codeEl) { codeEl.value = ""; codeEl.focus(); }
       }).catch(function (err) {
@@ -437,6 +454,15 @@
   function start() {
     loadPendingState();
     wire();
+    if (linkError) {
+      try {
+        var clean = window.location.pathname + window.location.search
+          .replace(/([?&])(error|error_code|error_description)=[^&]*/g, "$1")
+          .replace(/[?&]$/, "");
+        history.replaceState(null, "", clean);
+      } catch (e) {}
+      open();
+    }
     if (sb) {
       sb.auth.onAuthStateChange(function () {
         setTimeout(loadAccount, 0);
