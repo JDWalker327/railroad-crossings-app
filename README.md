@@ -305,7 +305,7 @@ Posting planned road closures is limited to approved accounts. Viewing closures 
 ### One-time setup
 
 1. Run `supabase/migrations/20261221_accounts.sql` in the Supabase SQL editor (after `20261220_planned_closures.sql`).
-2. Supabase dashboard → Authentication → URL Configuration: add your site URL (`https://railroad-crossings-app.vercel.app/`) to the Redirect URLs so emailed sign-in links come back to the app.
+2. Supabase dashboard → Authentication → URL Configuration: set **Site URL** to `https://railroad-crossings-app.vercel.app` and add `https://railroad-crossings-app.vercel.app/**` to the **Redirect URLs** (plus `https://jdwalker327.github.io/railroad-crossings-app/**` if you use GitHub Pages). Without this, emailed sign-in links go to `localhost` and fail.
 3. Supabase dashboard → Authentication → Email Templates → Magic Link: include `{{ .Token }}` in the template so the email shows the 6-digit code the in-app code field uses. (The emailed link also works.)
 4. Open the app, tap **Account**, and sign in once with your own email.
 5. Make yourself admin (Supabase SQL editor):
