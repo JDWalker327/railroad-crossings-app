@@ -1076,3 +1076,23 @@ body.map-modal-open {
 .rbc-popup { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .rbc-popup-btn { padding: 6px 10px; border: 0; border-radius: 6px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
 .rbc-popup-btn-ghost { background: #f1f5f9; color: #334155; }
+
+/* ── Road closures (planned) ── */
+#pcForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#pcForm input[type="text"], #pcForm input[type="date"], #pcForm input[type="datetime-local"], #pcForm select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+#pcSubmit { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#pcFormMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+.rpc-hint { font-size: 12px; color: #475569; margin-top: 5px; line-height: 1.35; }
+.rpc-hint:empty { display: none; }
+.rpc-hint-warn { color: #b91c1c; font-weight: 600; }
+.rpc-hint-ok { color: #166534; font-weight: 600; }
+.rpc-row-actions { display: flex; flex-direction: column; gap: 4px; flex: none; }
+.rbc-row-sub.rpc-state-closed { color: #b45309; font-weight: 600; }
+.rbc-row-sub.rpc-state-scheduled { color: #1d4ed8; font-weight: 600; }
+.rbc-row-sub.rpc-state-reopened { color: #166534; font-weight: 600; }
+.rbc-row-sub.rpc-state-overdue { color: #b91c1c; font-weight: 600; }
+.rpc-notice-text { width: 100%; box-sizing: border-box; font-family: inherit; font-size: 13px; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; white-space: pre-wrap; }
+.rpc-notice-actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.leaflet-div-icon.rpc-map-closure-marker { background: transparent; border: none; }
+.rpc-map-closure-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 6px; background: #b45309; color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+.rpc-map-closure-legend { color: #b45309; font-weight: 700; }

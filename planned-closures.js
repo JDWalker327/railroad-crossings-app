@@ -1,0 +1,742 @@
+/* Road Closures (planned)
+ * Crews post planned road closures for railroad work: dates, detour, and the
+ * notifications required before a road may close.
+ *  - State highway: permit + 30-day notice to the state highway department
+ *    (the 30 days count from the date they are notified).
+ *  - County / local road: notify the county official of the closing, duration
+ *    and detour, and let them know when it reopens.
+ * Closures show on the map for everyone (drivers, EMS, agencies).
+ */
+(function () {
+  "use strict";
+
+  var SUPABASE_URL = "https://hbesqtcjkcjmzowhgowe.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_Q0n-culzSKm8afh8tArpXw_WwQZIY0Y";
+  var TABLE = "planned_closures";
+  var POLL_MS = 120000;
+  var DEVICE_KEY = "rc_device_id";
+  var NOTICE_DAYS = 30;
+  var INFO_SELECT = "dot_number,road_name,city,state,railroad,railroad_abreviation,subdivision,mile_post_num,latitude,longitude";
+
+  var closures = [];
+  var infoCache = {};
+  var listMsg = "";
+  var roadTypeAuto = true;
+  var currentNotice = { text: "", subject: "" };
+  var near = { items: [], loading: false };
+
+  function normalizeDot(v) {
+    return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+  function getDeviceId() {
+    var id = null;
+    try { id = localStorage.getItem(DEVICE_KEY); } catch (e) {}
+    if (!id) {
+      id = "d-" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      try { localStorage.setItem(DEVICE_KEY, id); } catch (e) {}
+    }
+    return id;
+  }
+  function api(path, method, body, prefer) {
+    var h = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" };
+    if (prefer) h.Prefer = prefer;
+    return fetch(SUPABASE_URL + "/rest/v1/" + path, {
+      method: method || "GET",
+      headers: h,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        if (!res.ok) throw new Error("Closures service error (" + res.status + ")" + (text ? ": " + text.slice(0, 140) : ""));
+        if (!text) return null;
+        try { return JSON.parse(text); } catch (e) { return null; }
+      });
+    });
+  }
+
+  // ── Formatting ──
+  function fmtDate(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+  function fmtDateTime(iso) {
+    if (!iso) return "";
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleString([], { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+  function fmtDuration(c) {
+    var ms = new Date(c.closure_end).getTime() - new Date(c.closure_start).getTime();
+    if (!(ms > 0)) return "";
+    var h = Math.round(ms / 3600000);
+    if (h < 1) return Math.max(1, Math.round(ms / 60000)) + " minutes";
+    if (h < 24) return h + " hour" + (h === 1 ? "" : "s");
+    var days = Math.round(h / 24 * 10) / 10;
+    return days + " day" + (days === 1 ? "" : "s");
+  }
+  function permitLabel(v) {
+    return v === "approved" ? "Approved" : v === "requested" ? "Requested" : "Not requested yet";
+  }
+  function roadLabel(c) {
+    return (c.road_name && String(c.road_name).trim()) || ("DOT #" + c.dot_number);
+  }
+  function roadTypeText(c) {
+    return c.road_type === "state" ? "State highway" : "County / local road";
+  }
+  function stateOf(c) {
+    if (!c) return "scheduled";
+    if (c.status === "cancelled") return "cancelled";
+    if (c.status === "completed" || c.reopened_at) return "reopened";
+    var now = Date.now();
+    var s = new Date(c.closure_start).getTime();
+    var e = new Date(c.closure_end).getTime();
+    if (now < s) return "scheduled";
+    if (now <= e) return "closed";
+    return "overdue";
+  }
+  function statusLine(c) {
+    var st = stateOf(c);
+    var detour = c.detour ? " · Detour: " + c.detour : "";
+    if (st === "reopened") return "✅ Reopened " + fmtDateTime(c.reopened_at) + detour;
+    if (st === "scheduled") return "🗓 Scheduled · closes " + fmtDateTime(c.closure_start) + " · reopens " + fmtDateTime(c.closure_end) + detour;
+    if (st === "closed") return "🚧 Closed now · expected reopen " + fmtDateTime(c.closure_end) + detour;
+    return "⚠️ Past expected reopen (" + fmtDateTime(c.closure_end) + ") — mark reopened when clear" + detour;
+  }
+
+  // ── Road type from the crossing's road name ──
+  // "LA 423", "TX 6", "US 61", "State Route 10" -> state highway.
+  // "CR 12", "Parish Rd", "County Road 5", "Main St" -> county / local.
+  function classifyRoad(roadName) {
+    var raw = String(roadName == null ? "" : roadName).trim();
+    var s = raw.toUpperCase().replace(/[.\-]/g, " ").replace(/\s+/g, " ");
+    if (!s) return { type: "", road: "" };
+    if (/^U ?S ?(HWY|HIGHWAY|ROUTE|RT|RTE)? ?\d/.test(s)) return { type: "state", road: raw };
+    if (/^(STATE (ROUTE|RD|ROAD|HWY|HIGHWAY)|SR|S R|ST|RT) ?\d/.test(s)) return { type: "state", road: raw };
+    if (/^(FM|RM) ?\d/.test(s)) return { type: "state", road: raw };
+    if (/^(CR|C R|CO RD|CO ROAD|COUNTY|PARISH|PR|P R|TWP|TOWNSHIP|RURAL ROUTE|RR) ?\d/.test(s)) return { type: "county", road: raw };
+    if (/^(COUNTY|PARISH) (RD|ROAD|ROUTE)/.test(s)) return { type: "county", road: raw };
+    var m = /^([A-Z]{2}) ?(\d{1,4})\b/.exec(s);
+    if (m && !/^(CR|CO|PR|SR|ST|RR|FM|RM|US|TWP)$/.test(m[1])) return { type: "state", road: raw };
+    if (/^(HIGHWAY|HWY) ?\d/.test(s)) return { type: "", road: raw };
+    return { type: "county", road: raw };
+  }
+
+  // ── Crossing info helpers (nearby picker) ──
+  function cleanText(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return "";
+    if (s.indexOf(String.fromCharCode(92)) !== -1 || s.charAt(0) === "#") return "";
+    var letters = s.toLowerCase().replace(/[^a-z]/g, "");
+    if (letters === "na" || letters === "none" || letters === "unknown" || letters === "null") return "";
+    return s;
+  }
+  function titleCase(v) {
+    var s = cleanText(v).toLowerCase();
+    var out = "";
+    for (var i = 0; i < s.length; i++) out += (i === 0 || s.charAt(i - 1) === " ") ? s.charAt(i).toUpperCase() : s.charAt(i);
+    return out;
+  }
+  function infoFromRow(row) {
+    if (!row) return null;
+    var road = cleanText(row.road_name);
+    var city = cleanText(row.city);
+    var state = titleCase(row.state);
+    var railroad = cleanText(row.railroad) || cleanText(row.railroad_abreviation);
+    var lat = row.latitude == null || row.latitude === "" ? null : Number(row.latitude);
+    var lon = row.longitude == null || row.longitude === "" ? null : Number(row.longitude);
+    if (!road && !city && !railroad) return null;
+    return {
+      road: road, city: city, state: state, railroad: railroad,
+      lat: lat == null || isNaN(lat) ? null : lat, lon: lon == null || isNaN(lon) ? null : lon
+    };
+  }
+  function placeText(info) {
+    if (!info) return "";
+    var place = [info.city, info.state].filter(Boolean).join(", ");
+    return [info.road, place].filter(Boolean).join(" · ");
+  }
+  function dotLine(dot, info, fallbackRailroad) {
+    var clean = normalizeDot(dot);
+    var parts = ["DOT #" + clean];
+    var railroad = info && info.railroad ? info.railroad : cleanText(fallbackRailroad);
+    if (railroad) parts.push(railroad);
+    return parts.join(" · ");
+  }
+  function haversineMiles(lat1, lon1, lat2, lon2) {
+    var R = 3958.8;
+    var dLat = (lat2 - lat1) * Math.PI / 180;
+    var dLon = (lon2 - lon1) * Math.PI / 180;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+  function fetchNearby(lat, lon) {
+    var radii = [0.05, 0.15, 0.4, 1.0];
+    function attempt(i) {
+      var d = radii[i];
+      var lonD = d / Math.max(0.2, Math.cos(lat * Math.PI / 180));
+      var path = "railroads?select=" + INFO_SELECT +
+        "&latitude=gte." + (lat - d).toFixed(5) + "&latitude=lte." + (lat + d).toFixed(5) +
+        "&longitude=gte." + (lon - lonD).toFixed(5) + "&longitude=lte." + (lon + lonD).toFixed(5) +
+        "&limit=400";
+      return api(path).then(function (rows) {
+        rows = Array.isArray(rows) ? rows : [];
+        if (rows.length >= 8 || i === radii.length - 1) return rows;
+        return attempt(i + 1);
+      }).catch(function () {
+        return i === radii.length - 1 ? [] : attempt(i + 1);
+      });
+    }
+    return attempt(0).then(function (rows) {
+      var items = [];
+      rows.forEach(function (r) {
+        var info = infoFromRow(r);
+        if (!info || info.lat == null || info.lon == null) return;
+        var dot = normalizeDot(r.dot_number);
+        if (!dot) return;
+        items.push({ dot: dot, info: info, lat: info.lat, lon: info.lon, miles: haversineMiles(lat, lon, info.lat, info.lon) });
+      });
+      items.sort(function (a, b) { return a.miles - b.miles; });
+      return items.slice(0, 8);
+    });
+  }
+  function renderNearList() {
+    var listEl = document.getElementById("pcNearList");
+    var statusEl = document.getElementById("pcNearStatus");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    if (!near.items.length) {
+      if (statusEl) statusEl.textContent = "No crossings found near your location.";
+      return;
+    }
+    if (statusEl) statusEl.textContent = "Tap the crossing you are at to select it.";
+    near.items.forEach(function (item, idx) {
+      var row = document.createElement("button");
+      row.type = "button";
+      row.className = "rbc-near-row";
+      var num = document.createElement("span");
+      num.className = "rbc-near-num";
+      num.textContent = String(idx + 1);
+      var wrap = document.createElement("span");
+      wrap.className = "rbc-near-row-info";
+      var t = document.createElement("span");
+      t.className = "rbc-near-row-title";
+      t.textContent = placeText(item.info) || ("Crossing " + item.dot);
+      var m = document.createElement("span");
+      m.className = "rbc-near-row-meta";
+      m.textContent = dotLine(item.dot, item.info);
+      wrap.appendChild(t);
+      wrap.appendChild(m);
+      var dist = document.createElement("span");
+      dist.className = "rbc-near-row-dist";
+      dist.textContent = item.miles < 0.1 ? Math.round(item.miles * 5280) + " ft" : item.miles.toFixed(1) + " mi";
+      row.appendChild(num);
+      row.appendChild(wrap);
+      row.appendChild(dist);
+      row.addEventListener("click", function () { selectNear(item); });
+      listEl.appendChild(row);
+    });
+  }
+  function selectNear(item) {
+    var dotEl = document.getElementById("pcDot");
+    if (dotEl) dotEl.value = item.dot;
+    infoCache[item.dot] = item.info;
+    roadTypeAuto = true;
+    renderFormInfo();
+  }
+  function openNearPicker() {
+    var nearEl = document.getElementById("pcNear");
+    var statusEl = document.getElementById("pcNearStatus");
+    var btn = document.getElementById("pcNearBtn");
+    if (!nearEl || !statusEl) return;
+    nearEl.hidden = false;
+    if (!navigator.geolocation) {
+      statusEl.textContent = "Location is not available on this device.";
+      return;
+    }
+    if (near.loading) return;
+    near.loading = true;
+    if (btn) { btn.disabled = true; btn.textContent = "📍 Finding crossings near you…"; }
+    statusEl.textContent = "Getting your location…";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      statusEl.textContent = "Looking up nearby crossings…";
+      fetchNearby(pos.coords.latitude, pos.coords.longitude).then(function (items) {
+        near.loading = false;
+        if (btn) { btn.disabled = false; btn.textContent = "📍 Refresh crossings near me"; }
+        near.items = items;
+        renderNearList();
+      }).catch(function (err) {
+        near.loading = false;
+        if (btn) { btn.disabled = false; btn.textContent = "📍 Find crossings near me"; }
+        statusEl.textContent = "Could not look up nearby crossings: " + err.message;
+      });
+    }, function (err) {
+      near.loading = false;
+      if (btn) { btn.disabled = false; btn.textContent = "📍 Find crossings near me"; }
+      statusEl.textContent = err && err.code === 1
+        ? "Location permission was denied. Allow location access and try again."
+        : "Could not get your location. Try again in a moment.";
+    }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+  }
+
+  // ── Crossing lookup ──
+  function lookupInfo(dot) {
+    var clean = normalizeDot(dot);
+    if (!clean) return Promise.resolve(null);
+    if (window.RBC && typeof window.RBC.info === "function") {
+      return window.RBC.info(clean).then(function (info) {
+        infoCache[clean] = info || null;
+        return info || null;
+      }).catch(function () { infoCache[clean] = null; return null; });
+    }
+    return Promise.resolve(null);
+  }
+
+  function renderFormInfo() {
+    var el = document.getElementById("pcInfo");
+    var dotEl = document.getElementById("pcDot");
+    if (!el || !dotEl) return;
+    var dot = normalizeDot(dotEl.value);
+    el.innerHTML = "";
+    el.className = "rbc-info";
+    if (dot.length < 3) { updateRoadTypeHint(); return; }
+    if (infoCache[dot] === undefined) {
+      el.className = "rbc-info rbc-info-loading";
+      el.textContent = "Looking up crossing…";
+      lookupInfo(dot).then(function () {
+        if (normalizeDot(dotEl.value) === dot) renderFormInfo();
+      });
+      return;
+    }
+    var info = infoCache[dot];
+    if (!info) {
+      el.className = "rbc-info rbc-info-missing";
+      el.textContent = "No crossing found for DOT #" + dot + ". Check the number — you can still post it if you're sure.";
+      updateRoadTypeHint();
+      return;
+    }
+    var place = document.createElement("div");
+    place.className = "rbc-info-place";
+    place.textContent = placeText(info) || ("Crossing " + dot);
+    el.appendChild(place);
+    var detail = document.createElement("div");
+    detail.className = "rbc-info-detail";
+    detail.textContent = dotLine(dot, info);
+    el.appendChild(detail);
+    var existing = closures.filter(function (c) {
+      var st = stateOf(c);
+      return normalizeDot(c.dot_number) === dot && st !== "reopened" && st !== "cancelled";
+    })[0];
+    if (existing) {
+      var stEl = document.createElement("div");
+      stEl.className = "rbc-info-status";
+      stEl.textContent = "⛔ Already posted: " + statusLine(existing);
+      el.appendChild(stEl);
+    }
+    updateRoadTypeHint();
+  }
+
+  function updateRoadTypeHint() {
+    var dotEl = document.getElementById("pcDot");
+    var typeEl = document.getElementById("pcRoadType");
+    var hintEl = document.getElementById("pcRoadTypeHint");
+    var stateFields = document.getElementById("pcStateFields");
+    var notifiedLabel = document.getElementById("pcNotifiedLabel");
+    if (!typeEl) return;
+    var dot = normalizeDot(dotEl ? dotEl.value : "");
+    var info = infoCache[dot] || null;
+    var road = info && info.road ? info.road : "";
+    var detected = classifyRoad(road);
+    if (roadTypeAuto) typeEl.value = detected.type || "";
+    var type = typeEl.value;
+    if (stateFields) stateFields.hidden = type !== "state";
+    if (notifiedLabel) {
+      notifiedLabel.textContent = type === "state"
+        ? "Date the state highway department was notified"
+        : "Date the county official was notified (optional)";
+    }
+    if (hintEl) {
+      var bits = [];
+      if (road && detected.type) {
+        bits.push("Detected from road name: " + road + " — " + (detected.type === "state" ? "state highway" : "county / local road") + ".");
+      }
+      if (type === "state") bits.push("State highways need a permit and a 30-day notice to the state highway department before closing.");
+      else if (type === "county") bits.push("Notify the county official of the closing date, duration and detour — and let them know when it reopens.");
+      else bits.push("Choose the road type.");
+      hintEl.textContent = bits.join(" ");
+    }
+    update30DayHint();
+  }
+
+  function update30DayHint() {
+    var el = document.getElementById("pc30day");
+    if (!el) return;
+    var typeEl = document.getElementById("pcRoadType");
+    var type = typeEl ? typeEl.value : "";
+    var notifiedEl = document.getElementById("pcNotified");
+    var startEl = document.getElementById("pcStart");
+    var notified = notifiedEl ? notifiedEl.value : "";
+    var startVal = startEl ? startEl.value : "";
+    el.textContent = "";
+    el.className = "rpc-hint rpc-hint-warn";
+    if (type !== "state") return;
+    if (!notified) {
+      el.textContent = "Enter the date the state highway department was notified — the 30-day notice starts then.";
+      return;
+    }
+    var earliest = new Date(notified + "T00:00:00");
+    earliest.setDate(earliest.getDate() + NOTICE_DAYS);
+    if (!startVal) {
+      el.textContent = "30-day notice: earliest the road may close is " + fmtDate(earliest.toISOString()) + ".";
+      return;
+    }
+    var startDate = new Date(startVal);
+    if (startDate < earliest) {
+      var daysShort = Math.ceil((earliest.getTime() - startDate.getTime()) / 86400000);
+      el.textContent = "30-day notice not met — closing " + daysShort + " day" + (daysShort === 1 ? "" : "s") + " early. Earliest legal close: " + fmtDate(earliest.toISOString()) + ".";
+    } else {
+      el.className = "rpc-hint rpc-hint-ok";
+      el.textContent = "30-day notice met — earliest close date is " + fmtDate(earliest.toISOString()) + ".";
+    }
+  }
+
+  // ── Notices ──
+  function closureSubject(c) {
+    var isState = c.road_type === "state";
+    return (isState ? "Road closure notice (state highway): " : "Road closure notice: ") + roadLabel(c) + " — DOT #" + c.dot_number + ", " + fmtDate(c.closure_start) + " - " + fmtDate(c.closure_end);
+  }
+  function reopenSubject(c) {
+    return "Road reopened: " + roadLabel(c) + " — DOT #" + c.dot_number;
+  }
+  function closureNotice(c) {
+    var isState = c.road_type === "state";
+    var lines = [];
+    lines.push(isState ? "NOTICE OF ROAD CLOSURE — STATE HIGHWAY" : "NOTICE OF ROAD CLOSURE — COUNTY / LOCAL ROAD");
+    lines.push("");
+    lines.push("Road: " + roadLabel(c));
+    lines.push("Railroad crossing: DOT #" + c.dot_number + (c.railroad ? " (" + c.railroad + ")" : ""));
+    if (c.city || c.state) lines.push("Location: " + [c.city, c.state].filter(Boolean).join(", "));
+    lines.push("Closure begins: " + fmtDateTime(c.closure_start));
+    lines.push("Expected to reopen: " + fmtDateTime(c.closure_end) + " (about " + fmtDuration(c) + ")");
+    lines.push("Detour: " + (c.detour || "Follow posted detour signs"));
+    if (isState) lines.push("Permit status: " + permitLabel(c.permit_status));
+    if (c.notified_at) {
+      lines.push((isState ? "State highway department notified: " : "County official notified: ") + fmtDate(c.notified_at));
+    }
+    if (c.contact_name || c.contact_phone) {
+      lines.push("Contact: " + [c.contact_name, c.contact_phone].filter(Boolean).join(" - "));
+    }
+    lines.push("");
+    lines.push("Posted in the Railroad Crossings App.");
+    return lines.join("\n");
+  }
+  function reopenNotice(c) {
+    var lines = [];
+    lines.push("NOTICE — ROAD REOPENED");
+    lines.push("");
+    lines.push("The railroad crossing at " + roadLabel(c) + " (DOT #" + c.dot_number + (c.railroad ? ", " + c.railroad : "") + ") is back open to traffic.");
+    lines.push("Reopened: " + fmtDateTime(c.reopened_at || new Date().toISOString()));
+    lines.push("");
+    lines.push("Posted in the Railroad Crossings App.");
+    return lines.join("\n");
+  }
+
+  function showNotice(text, subject, title) {
+    currentNotice = { text: text, subject: subject || "Road closure notice" };
+    var ta = document.getElementById("pcNoticeText");
+    var wrap = document.getElementById("pcNoticeWrap");
+    var t = document.getElementById("pcNoticeTitle");
+    if (t) t.textContent = title || "Notice";
+    if (ta) ta.value = text;
+    if (wrap) {
+      wrap.hidden = false;
+      if (wrap.scrollIntoView) { try { wrap.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch (e) {} }
+    }
+  }
+  function legacyCopy(ta) {
+    try { ta.focus(); ta.select(); document.execCommand("copy"); } catch (e) {}
+  }
+  function copyNotice() {
+    var ta = document.getElementById("pcNoticeText");
+    var msg = document.getElementById("pcFormMsg");
+    if (!ta || !ta.value) return;
+    function done() { if (msg) msg.textContent = "Notice copied."; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(ta.value).then(done).catch(function () { legacyCopy(ta); done(); });
+    } else {
+      legacyCopy(ta);
+      done();
+    }
+  }
+  function emailNotice() {
+    if (!currentNotice.text) return;
+    window.location.href = "mailto:?subject=" + encodeURIComponent(currentNotice.subject || "Road closure notice") + "&body=" + encodeURIComponent(currentNotice.text);
+  }
+
+  // ── Posting ──
+  function trimVal(id, max) {
+    var el = document.getElementById(id);
+    var v = el ? String(el.value || "").trim() : "";
+    return v ? v.slice(0, max) : null;
+  }
+  function resetForm() {
+    ["pcDot", "pcNotified", "pcStart", "pcEnd", "pcDetour", "pcContactName", "pcContactPhone"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = "";
+    });
+    var typeEl = document.getElementById("pcRoadType");
+    if (typeEl) typeEl.value = "";
+    roadTypeAuto = true;
+    var permit = document.getElementById("pcPermit");
+    if (permit) permit.value = "not_requested";
+    near.items = [];
+    var nearEl = document.getElementById("pcNear");
+    if (nearEl) nearEl.hidden = true;
+    var nearList = document.getElementById("pcNearList");
+    if (nearList) nearList.innerHTML = "";
+    var nearStatus = document.getElementById("pcNearStatus");
+    if (nearStatus) nearStatus.textContent = "";
+    renderFormInfo();
+    updateRoadTypeHint();
+  }
+  function handleSubmit(e) {
+    e.preventDefault();
+    var msg = document.getElementById("pcFormMsg");
+    var dotEl = document.getElementById("pcDot");
+    var dot = normalizeDot(dotEl ? dotEl.value : "");
+    if (dot.length < 3 || dot.length > 20) { if (msg) msg.textContent = "Enter a valid DOT number first."; return; }
+    var typeEl = document.getElementById("pcRoadType");
+    var roadType = typeEl ? typeEl.value : "";
+    if (roadType !== "state" && roadType !== "county") { if (msg) msg.textContent = "Choose the road type (state highway or county / local road)."; return; }
+    var startVal = document.getElementById("pcStart").value;
+    var endVal = document.getElementById("pcEnd").value;
+    if (!startVal || !endVal) { if (msg) msg.textContent = "Enter when the closure starts and when it is expected to reopen."; return; }
+    var start = new Date(startVal);
+    var end = new Date(endVal);
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end <= start) { if (msg) msg.textContent = "The reopen time must be after the closure starts."; return; }
+    var notifiedVal = document.getElementById("pcNotified").value;
+    if (roadType === "state" && notifiedVal) {
+      var earliest = new Date(notifiedVal + "T00:00:00");
+      earliest.setDate(earliest.getDate() + NOTICE_DAYS);
+      if (start < earliest) {
+        var ok = window.confirm("30-day notice not met. Earliest the road may close is " + fmtDate(earliest.toISOString()) + ". Post the closure anyway?");
+        if (!ok) return;
+      }
+    }
+    if (msg) msg.textContent = "Posting closure…";
+    var ready = infoCache[dot] === undefined ? lookupInfo(dot) : Promise.resolve(infoCache[dot]);
+    ready.then(function (info) {
+      var row = {
+        dot_number: dot,
+        road_name: (info && info.road) || "",
+        city: (info && info.city) || "",
+        state: (info && info.state) || "",
+        railroad: (info && info.railroad) || "",
+        lat: info && info.lat != null ? info.lat : null,
+        lon: info && info.lon != null ? info.lon : null,
+        road_type: roadType,
+        closure_start: start.toISOString(),
+        closure_end: end.toISOString(),
+        notified_at: notifiedVal ? new Date(notifiedVal + "T12:00:00").toISOString() : null,
+        permit_status: roadType === "state" ? ((document.getElementById("pcPermit") || {}).value || "not_requested") : "not_needed",
+        detour: trimVal("pcDetour", 200),
+        contact_name: trimVal("pcContactName", 80),
+        contact_phone: trimVal("pcContactPhone", 40),
+        status: "active",
+        device_id: getDeviceId()
+      };
+      return api(TABLE + "?select=*", "POST", [row], "return=representation").then(function (rows) {
+        var saved = rows && rows[0] ? rows[0] : null;
+        resetForm();
+        if (msg) msg.textContent = "Closure posted. It now shows on the map for everyone.";
+        if (saved) showNotice(closureNotice(saved), closureSubject(saved), "Closure notice");
+        return loadClosures();
+      });
+    }).catch(function (err) {
+      var m = err && err.message ? err.message : String(err);
+      if (/does not exist|42P01/i.test(m)) m = "Closures are not set up yet. Run supabase/migrations/20261220_planned_closures.sql in the Supabase SQL editor.";
+      if (msg) msg.textContent = "Could not post closure: " + m;
+    });
+  }
+
+  // ── List & actions ──
+  function makeActionBtn(label, fn) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "rbc-btn-small";
+    b.textContent = label;
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function markReopened(c) {
+    var now = new Date().toISOString();
+    api(TABLE + "?id=eq." + encodeURIComponent(c.id), "PATCH", { reopened_at: now, status: "completed", updated_at: now }, "return=representation")
+      .then(function (rows) {
+        var updated = rows && rows[0] ? rows[0] : null;
+        var merged = updated || { dot_number: c.dot_number, road_name: c.road_name, railroad: c.railroad, reopened_at: now, status: "completed" };
+        showNotice(reopenNotice(merged), reopenSubject(merged), "Reopen notice");
+        var msg = document.getElementById("pcFormMsg");
+        if (msg) msg.textContent = "Marked reopened. Send the reopen notice to let them know.";
+        return loadClosures();
+      })
+      .catch(function (err) {
+        var msg = document.getElementById("pcFormMsg");
+        if (msg) msg.textContent = "Could not mark reopened: " + err.message;
+      });
+  }
+  function cancelClosure(c) {
+    if (!window.confirm("Cancel this closure? It will be removed from the map.")) return;
+    var now = new Date().toISOString();
+    api(TABLE + "?id=eq." + encodeURIComponent(c.id), "PATCH", { status: "cancelled", updated_at: now }, "return=representation")
+      .then(function () { return loadClosures(); })
+      .catch(function (err) {
+        var msg = document.getElementById("pcFormMsg");
+        if (msg) msg.textContent = "Could not cancel closure: " + err.message;
+      });
+  }
+  function renderList() {
+    var listEl = document.getElementById("pcList");
+    if (!listEl) return;
+    listEl.innerHTML = "";
+    if (listMsg) {
+      var p = document.createElement("p");
+      p.className = "rbc-empty";
+      p.textContent = listMsg;
+      listEl.appendChild(p);
+      return;
+    }
+    var visible = closures.filter(function (c) { return stateOf(c) !== "cancelled"; });
+    if (!visible.length) {
+      var empty = document.createElement("p");
+      empty.className = "rbc-empty";
+      empty.textContent = "No closures posted yet.";
+      listEl.appendChild(empty);
+      return;
+    }
+    visible.sort(function (a, b) {
+      var ar = stateOf(a) === "reopened" ? 1 : 0;
+      var br = stateOf(b) === "reopened" ? 1 : 0;
+      if (ar !== br) return ar - br;
+      return new Date(a.closure_start) - new Date(b.closure_start);
+    });
+    visible.forEach(function (c) {
+      var st = stateOf(c);
+      var row = document.createElement("div");
+      row.className = "rbc-row";
+      var infoWrap = document.createElement("div");
+      infoWrap.className = "rbc-row-info";
+      var title = document.createElement("div");
+      title.className = "rbc-row-title";
+      title.textContent = (c.road_name || ("DOT #" + c.dot_number)) + (c.city || c.state ? " · " + [c.city, c.state].filter(Boolean).join(", ") : "");
+      var meta = document.createElement("div");
+      meta.className = "rbc-row-meta";
+      meta.textContent = dotLine(c.dot_number, { railroad: c.railroad }) + " · " + roadTypeText(c);
+      var sub = document.createElement("div");
+      sub.className = "rbc-row-sub rpc-state-" + st;
+      sub.textContent = statusLine(c);
+      infoWrap.appendChild(title);
+      infoWrap.appendChild(meta);
+      infoWrap.appendChild(sub);
+      row.appendChild(infoWrap);
+      var actions = document.createElement("div");
+      actions.className = "rpc-row-actions";
+      if (st === "reopened") {
+        actions.appendChild(makeActionBtn("Reopen notice", function () { showNotice(reopenNotice(c), reopenSubject(c), "Reopen notice"); }));
+      } else {
+        actions.appendChild(makeActionBtn("Closure notice", function () { showNotice(closureNotice(c), closureSubject(c), "Closure notice"); }));
+        actions.appendChild(makeActionBtn("Mark reopened", function () { markReopened(c); }));
+        actions.appendChild(makeActionBtn("Cancel", function () { cancelClosure(c); }));
+      }
+      row.appendChild(actions);
+      listEl.appendChild(row);
+    });
+  }
+
+  function loadClosures() {
+    var cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
+    var path = TABLE + "?select=*&status=neq.cancelled&closure_end=gt." + encodeURIComponent(cutoff) + "&order=closure_start.asc&limit=200";
+    return api(path).then(function (rows) {
+      closures = Array.isArray(rows) ? rows : [];
+      listMsg = "";
+      renderList();
+      if (typeof window.refreshMapClosureMarkers === "function") window.refreshMapClosureMarkers();
+      return closures;
+    }).catch(function (err) {
+      var m = err && err.message ? err.message : String(err);
+      if (/does not exist|42P01/i.test(m)) m = "Closures are not set up yet. Run supabase/migrations/20261220_planned_closures.sql in the Supabase SQL editor.";
+      listMsg = "Could not load closures: " + m;
+      renderList();
+      return closures;
+    });
+  }
+
+  function openModal() {
+    var m = document.getElementById("pcModal");
+    if (m) m.style.display = "flex";
+    loadClosures();
+  }
+  function closeModal() {
+    var m = document.getElementById("pcModal");
+    if (m) m.style.display = "none";
+  }
+
+  function wire() {
+    var btn = document.getElementById("pcBtn");
+    if (btn) btn.addEventListener("click", openModal);
+    var closeBtn = document.getElementById("pcClose");
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+    var modal = document.getElementById("pcModal");
+    if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && modal && modal.style.display !== "none") closeModal();
+    });
+    var dotInput = document.getElementById("pcDot");
+    if (dotInput) {
+      var timer = null;
+      dotInput.addEventListener("input", function () {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(renderFormInfo, 350);
+      });
+      dotInput.addEventListener("change", renderFormInfo);
+    }
+    var nearBtn = document.getElementById("pcNearBtn");
+    if (nearBtn) nearBtn.addEventListener("click", openNearPicker);
+    var typeEl = document.getElementById("pcRoadType");
+    if (typeEl) typeEl.addEventListener("change", function () { roadTypeAuto = false; updateRoadTypeHint(); });
+    ["pcNotified", "pcStart", "pcEnd"].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) {
+        el.addEventListener("input", update30DayHint);
+        el.addEventListener("change", update30DayHint);
+      }
+    });
+    var form = document.getElementById("pcForm");
+    if (form) form.addEventListener("submit", handleSubmit);
+    var copyBtn = document.getElementById("pcCopyNotice");
+    if (copyBtn) copyBtn.addEventListener("click", copyNotice);
+    var emailBtn = document.getElementById("pcEmailNotice");
+    if (emailBtn) emailBtn.addEventListener("click", emailNotice);
+  }
+
+  window.RPC = {
+    closures: function () { return closures; },
+    refresh: loadClosures,
+    stateOf: stateOf,
+    fmtDateTime: fmtDateTime,
+    fmtDate: fmtDate,
+    open: openModal
+  };
+
+  function start() {
+    wire();
+    loadClosures();
+    setInterval(function () { if (!document.hidden) loadClosures(); }, POLL_MS);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) loadClosures(); });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
+})();
