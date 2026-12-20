@@ -327,7 +327,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <label for="pcEnd">Expected to reopen</label>
         <input id="pcEnd" type="datetime-local">
         <label for="pcDetour">Detour</label>
-        <input id="pcDetour" type="text" maxlength="200" placeholder="e.g. Detour via LA 424 to Main St">
+        <input id="pcDetour" type="text" maxlength="300" placeholder="e.g. Detour via LA 424 to Main St">
+        <button id="pcMapBtn" class="rpc-map-btn" type="button" hidden>🗺 Draw detour on map</button>
         <label for="pcContactName">Contact name (optional)</label>
         <input id="pcContactName" type="text" maxlength="80" placeholder="e.g. J. Smith, Track Source">
         <label for="pcContactPhone">Contact phone (optional)</label>
@@ -343,6 +344,25 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <div class="rpc-notice-actions">
           <button id="pcCopyNotice" class="rbc-popup-btn" type="button">Copy notice</button>
           <button id="pcEmailNotice" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Open in email</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detour route picker overlay -->
+  <div id="pcMapOverlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Draw detour route">
+    <div class="rpc-map-panel">
+      <div class="rpc-map-head">
+        <strong id="pcMapTitle">Draw detour route</strong>
+        <button id="pcMapClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="pcMapCanvas" class="rpc-map-canvas"></div>
+      <div class="rpc-map-foot">
+        <div id="pcMapStatus" class="rpc-map-status" aria-live="polite">Tap the map to trace the detour from the crossing and back.</div>
+        <div class="rpc-map-actions">
+          <button id="pcMapUndo" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Undo point</button>
+          <button id="pcMapClear" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Clear</button>
+          <button id="pcMapUse" class="rbc-popup-btn" type="button">Use this route</button>
         </div>
       </div>
     </div>

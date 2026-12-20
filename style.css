@@ -1096,3 +1096,13 @@ body.map-modal-open {
 .leaflet-div-icon.rpc-map-closure-marker { background: transparent; border: none; }
 .rpc-map-closure-pin { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 28px; height: 28px; border-radius: 6px; background: #b45309; color: #fff; font-size: 15px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
 .rpc-map-closure-legend { color: #b45309; font-weight: 700; }
+
+/* ── Detour map picker ── */
+.rpc-map-btn { margin-top: 6px; width: 100%; padding: 9px; border: 1px dashed #b45309; border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: 14px; font-weight: 600; cursor: pointer; }
+#pcMapOverlay { position: fixed; inset: 0; z-index: 100000; background: rgba(15, 23, 42, .72); display: flex; align-items: stretch; justify-content: center; padding: 12px; box-sizing: border-box; }
+.rpc-map-panel { background: #fff; border-radius: 12px; width: 100%; max-width: 760px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+.rpc-map-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-size: 15px; }
+.rpc-map-canvas { flex: 1; min-height: 320px; }
+.rpc-map-foot { padding: 10px 14px; border-top: 1px solid #e2e8f0; }
+.rpc-map-status { font-size: 12px; color: #475569; margin-bottom: 8px; min-height: 16px; }
+.rpc-map-actions { display: flex; gap: 8px; flex-wrap: wrap; }

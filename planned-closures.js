@@ -303,9 +303,10 @@
     var dot = normalizeDot(dotEl.value);
     el.innerHTML = "";
     el.className = "rbc-info";
-    if (dot.length < 3) { updateRoadTypeHint(); return; }
+    if (dot.length < 3) { updateMapBtn(null); updateRoadTypeHint(); return; }
     if (infoCache[dot] === undefined) {
       el.className = "rbc-info rbc-info-loading";
+      updateMapBtn(null);
       el.textContent = "Looking up crossing…";
       lookupInfo(dot).then(function () {
         if (normalizeDot(dotEl.value) === dot) renderFormInfo();
@@ -316,6 +317,7 @@
     if (!info) {
       el.className = "rbc-info rbc-info-missing";
       el.textContent = "No crossing found for DOT #" + dot + ". Check the number — you can still post it if you're sure.";
+      updateMapBtn(null);
       updateRoadTypeHint();
       return;
     }
@@ -337,7 +339,14 @@
       stEl.textContent = "⛔ Already posted: " + statusLine(existing);
       el.appendChild(stEl);
     }
+    updateMapBtn(info);
     updateRoadTypeHint();
+  }
+
+  function updateMapBtn(info) {
+    var btn = document.getElementById("pcMapBtn");
+    if (!btn) return;
+    btn.hidden = !(info && info.lat != null && info.lon != null);
   }
 
   function updateRoadTypeHint() {
@@ -543,7 +552,7 @@
         closure_end: end.toISOString(),
         notified_at: notifiedVal ? new Date(notifiedVal + "T12:00:00").toISOString() : null,
         permit_status: roadType === "state" ? ((document.getElementById("pcPermit") || {}).value || "not_requested") : "not_needed",
-        detour: trimVal("pcDetour", 200),
+        detour: trimVal("pcDetour", 300),
         contact_name: trimVal("pcContactName", 80),
         contact_phone: trimVal("pcContactPhone", 40),
         status: "active",
@@ -674,6 +683,170 @@
     });
   }
 
+  // ── Detour map picker ──
+  var detourMap = { map: null, layer: null, points: [], dot: "" };
+
+  function bearingDeg(lat1, lon1, lat2, lon2) {
+    var y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+    var x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+      Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  function compassName(deg) {
+    var names = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
+    return names[Math.round(deg / 45) % 8];
+  }
+  function fmtMiles(mi) {
+    if (mi < 0.1) return Math.max(10, Math.round(mi * 5280 / 10) * 10) + " ft";
+    return mi.toFixed(1) + " mi";
+  }
+  function reverseRoad(lat, lon) {
+    var url = "https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=17&lat=" + lat.toFixed(6) + "&lon=" + lon.toFixed(6);
+    return fetch(url, { headers: { Accept: "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return "";
+        var a = d.address || {};
+        return String(a.road || a.pedestrian || a.highway || d.name || "").trim().slice(0, 40);
+      })
+      .catch(function () { return ""; });
+  }
+
+  function openDetourMap() {
+    var dotEl = document.getElementById("pcDot");
+    var dot = normalizeDot(dotEl ? dotEl.value : "");
+    var info = infoCache[dot] || null;
+    var overlay = document.getElementById("pcMapOverlay");
+    var L = window.L || null;
+    if (!info || info.lat == null || info.lon == null || !overlay || !L) return;
+    detourMap.dot = dot;
+    detourMap.points = [];
+    overlay.style.display = "flex";
+    var title = document.getElementById("pcMapTitle");
+    if (title) title.textContent = "Detour route · " + (info.road || ("DOT #" + dot));
+    if (!detourMap.map) {
+      detourMap.map = L.map("pcMapCanvas", { zoomControl: true }).setView([info.lat, info.lon], 15);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19
+      }).addTo(detourMap.map);
+      detourMap.layer = L.layerGroup().addTo(detourMap.map);
+      detourMap.map.on("click", function (e) { addDetourPoint(e.latlng); });
+    }
+    detourMap.map.setView([info.lat, info.lon], 15);
+    redrawDetour();
+    setTimeout(function () { if (detourMap.map) detourMap.map.invalidateSize(); }, 60);
+  }
+  function closeDetourMap() {
+    var overlay = document.getElementById("pcMapOverlay");
+    if (overlay) overlay.style.display = "none";
+  }
+  function addDetourPoint(latlng) {
+    detourMap.points.push({ lat: latlng.lat, lng: latlng.lng });
+    redrawDetour();
+  }
+  function redrawDetour() {
+    var L = window.L || null;
+    if (!L || !detourMap.map || !detourMap.layer) return;
+    detourMap.layer.clearLayers();
+    var info = infoCache[detourMap.dot] || null;
+    if (info && info.lat != null && info.lon != null) {
+      L.marker([info.lat, info.lon], {
+        keyboard: false,
+        zIndexOffset: 1000,
+        icon: L.divIcon({ className: "rpc-map-closure-marker", iconSize: [34, 34], iconAnchor: [17, 17], html: '<span class="rpc-map-closure-pin">⛔</span>' })
+      }).addTo(detourMap.layer);
+    }
+    detourMap.points.forEach(function (p) {
+      L.circleMarker([p.lat, p.lng], { radius: 6, color: "#fff", weight: 2, fillColor: "#b45309", fillOpacity: 1 }).addTo(detourMap.layer);
+    });
+    if (detourMap.points.length >= 2) {
+      L.polyline(detourMap.points.map(function (p) { return [p.lat, p.lng]; }), { color: "#b45309", weight: 4, opacity: 0.9 }).addTo(detourMap.layer);
+    }
+    var status = document.getElementById("pcMapStatus");
+    if (status) {
+      status.textContent = detourMap.points.length === 0
+        ? "Tap the map to trace the detour from the crossing and back."
+        : detourMap.points.length + " point" + (detourMap.points.length === 1 ? "" : "s") + " · keep tapping to add turns, then press Use this route.";
+    }
+  }
+  function buildDetourText(legs, lastPoint, startPoint) {
+    var parts = [];
+    var prevBearing = null;
+    legs.forEach(function (leg, i) {
+      var dir = compassName(leg.bearing);
+      var dist = fmtMiles(leg.miles);
+      var on = leg.road ? " on " + leg.road : "";
+      if (i === 0) {
+        parts.push("From the crossing, head " + dir + " " + dist + on);
+      } else {
+        var delta = ((leg.bearing - prevBearing + 540) % 360) - 180;
+        var turn = Math.abs(delta) < 20 ? "continue" : (delta > 0 ? "turn right" : "turn left");
+        parts.push(turn + " (" + dir + ") " + dist + on);
+      }
+      prevBearing = leg.bearing;
+    });
+    var closes = haversineMiles(lastPoint.lat, lastPoint.lng, startPoint.lat, startPoint.lng) < 0.15;
+    var text = parts.join(", ");
+    if (closes) text += " back to the crossing";
+    text += ".";
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+  function useDetourRoute() {
+    var info = infoCache[detourMap.dot] || null;
+    var status = document.getElementById("pcMapStatus");
+    if (!info || info.lat == null || info.lon == null) return;
+    if (detourMap.points.length < 2) {
+      if (status) status.textContent = "Tap at least two points to trace the detour.";
+      return;
+    }
+    var start = { lat: info.lat, lng: info.lon };
+    var pts = [start].concat(detourMap.points);
+    var legs = [];
+    for (var i = 1; i < pts.length; i++) {
+      var a = pts[i - 1];
+      var b = pts[i];
+      var miles = haversineMiles(a.lat, a.lng, b.lat, b.lng);
+      if (miles < 0.02) continue;
+      legs.push({
+        midLat: (a.lat + b.lat) / 2,
+        midLon: (a.lng + b.lng) / 2,
+        miles: miles,
+        bearing: bearingDeg(a.lat, a.lng, b.lat, b.lng),
+        road: ""
+      });
+    }
+    if (!legs.length) {
+      if (status) status.textContent = "Those points are too close together — tap farther along the detour.";
+      return;
+    }
+    if (status) status.textContent = "Building directions…";
+    var useBtn = document.getElementById("pcMapUse");
+    if (useBtn) useBtn.disabled = true;
+    var chain = Promise.resolve();
+    legs.slice(0, 6).forEach(function (leg, idx) {
+      chain = chain.then(function () {
+        if (idx > 0) {
+          return new Promise(function (res) { setTimeout(res, 1050); }).then(function () { return reverseRoad(leg.midLat, leg.midLon); });
+        }
+        return reverseRoad(leg.midLat, leg.midLon);
+      }).then(function (name) { leg.road = name || ""; });
+    });
+    chain.then(function () {
+      if (useBtn) useBtn.disabled = false;
+      var input = document.getElementById("pcDetour");
+      if (input) input.value = buildDetourText(legs, pts[pts.length - 1], start).slice(0, 300);
+      closeDetourMap();
+      var msg = document.getElementById("pcFormMsg");
+      if (msg) msg.textContent = "Detour directions added — edit the text if you want to change the wording.";
+    }).catch(function () {
+      if (useBtn) useBtn.disabled = false;
+      var input = document.getElementById("pcDetour");
+      if (input) input.value = buildDetourText(legs, pts[pts.length - 1], start).slice(0, 300);
+      closeDetourMap();
+    });
+  }
+
   function openModal() {
     var m = document.getElementById("pcModal");
     if (m) m.style.display = "flex";
@@ -692,7 +865,10 @@
     var modal = document.getElementById("pcModal");
     if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) closeModal(); });
     document.addEventListener("keydown", function (e) {
-      if (e.key === "Escape" && modal && modal.style.display !== "none") closeModal();
+      if (e.key !== "Escape") return;
+      var overlay = document.getElementById("pcMapOverlay");
+      if (overlay && overlay.style.display !== "none") { closeDetourMap(); return; }
+      if (modal && modal.style.display !== "none") closeModal();
     });
     var dotInput = document.getElementById("pcDot");
     if (dotInput) {
@@ -716,6 +892,16 @@
     });
     var form = document.getElementById("pcForm");
     if (form) form.addEventListener("submit", handleSubmit);
+    var mapBtn = document.getElementById("pcMapBtn");
+    if (mapBtn) mapBtn.addEventListener("click", openDetourMap);
+    var mapClose = document.getElementById("pcMapClose");
+    if (mapClose) mapClose.addEventListener("click", closeDetourMap);
+    var mapUndo = document.getElementById("pcMapUndo");
+    if (mapUndo) mapUndo.addEventListener("click", function () { detourMap.points.pop(); redrawDetour(); });
+    var mapClear = document.getElementById("pcMapClear");
+    if (mapClear) mapClear.addEventListener("click", function () { detourMap.points = []; redrawDetour(); });
+    var mapUse = document.getElementById("pcMapUse");
+    if (mapUse) mapUse.addEventListener("click", useDetourRoute);
     var copyBtn = document.getElementById("pcCopyNotice");
     if (copyBtn) copyBtn.addEventListener("click", copyNotice);
     var emailBtn = document.getElementById("pcEmailNotice");
