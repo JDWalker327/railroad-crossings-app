@@ -295,7 +295,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <button id="pcClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
       </div>
       <p class="rbc-note">Planned closures for railroad work. Posted closures show on the map for everyone — drivers, EMS and agencies. This is separate from the 12-minute "Blocked" reports.</p>
-      <form id="pcForm">
+      <div id="pcGate" class="rpc-gate">
+        <p id="pcGateText" class="rpc-gate-text">Posting closures is limited to approved closure companies and state or county agencies.</p>
+        <button id="pcGateBtn" class="rpc-gate-btn" type="button">Sign in or request access</button>
+      </div>
+      <form id="pcForm" hidden>
         <label for="pcDot">DOT #</label>
         <input id="pcDot" type="text" placeholder="e.g. 123456A" autocomplete="off">
         <div id="pcInfo" class="rbc-info" aria-live="polite"></div>
@@ -349,6 +353,51 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     </div>
   </div>
 
+  <!-- Account modal -->
+  <div id="accModal" class="rbc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="accTitle">
+    <div class="rbc-modal-inner">
+      <div class="rbc-modal-header">
+        <h2 id="accTitle">Account</h2>
+        <button id="accClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p class="rbc-note">Posting road closures is limited to approved closure companies and state or county agencies. Drivers and EMS keep using the app as before &mdash; no account needed.</p>
+
+      <div id="accSignedOut">
+        <form id="accForm">
+          <label for="accEmail">Email</label>
+          <input id="accEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@company.com">
+          <label for="accType">Account type</label>
+          <select id="accType">
+            <option value="contractor">Closure company (Track Source, railroad contractors)</option>
+            <option value="agency">State or county agency (free)</option>
+          </select>
+          <label for="accCompany">Company or agency name (optional)</label>
+          <input id="accCompany" type="text" maxlength="80" placeholder="e.g. Track Source">
+          <button id="accSendBtn" type="submit">Send sign-in code</button>
+          <div id="accMsg" aria-live="polite"></div>
+        </form>
+        <form id="accCodeForm" hidden>
+          <label for="accCode">Code sent to <span id="accCodeEmail"></span></label>
+          <input id="accCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code">
+          <button id="accVerifyBtn" type="submit">Sign in</button>
+          <button id="accResendBtn" type="button">Send a new code</button>
+          <div id="accCodeMsg" aria-live="polite"></div>
+        </form>
+      </div>
+
+      <div id="accSignedIn" hidden>
+        <p id="accStatus" class="acc-status" aria-live="polite"></p>
+        <button id="accSignOutBtn" type="button">Sign out</button>
+      </div>
+
+      <div id="accAdmin" hidden>
+        <h3>Pending approvals</h3>
+        <div id="accPending"></div>
+        <div id="accAdminMsg" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Detour route picker overlay -->
   <div id="pcMapOverlay" style="display:none;" role="dialog" aria-modal="true" aria-label="Draw detour route">
     <div class="rpc-map-panel">
@@ -377,10 +426,15 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
   <script src="blocked-crossings.js"></script>
+  <script src="accounts.js"></script>
   <script src="planned-closures.js"></script>
 
   <footer style="text-align:center; margin-top:20px;">
     <p>&copy; 2026 MJ Construction. All rights reserved.</p>
+    <div class="account-bar">
+      <button id="accountBtn" type="button" class="account-btn">Account</button>
+      <span id="accountBarStatus" class="account-bar-status"></span>
+    </div>
     <button id="switchAccountBtn" type="button"
       style="background:none;border:0;color:#1a73e8;font-size:13px;text-decoration:underline;cursor:pointer;padding:6px;">
       Using a different email? Switch account

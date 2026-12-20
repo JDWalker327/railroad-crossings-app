@@ -1107,3 +1107,17 @@ body.map-modal-open {
 .rpc-map-foot { padding: 10px 14px; border-top: 1px solid #e2e8f0; }
 .rpc-map-status { font-size: 12px; color: #475569; margin-bottom: 8px; min-height: 16px; }
 .rpc-map-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ── Accounts & closure posting gate ── */
+.account-bar { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.account-btn { padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; }
+.account-bar-status { font-size: 12px; color: #555; }
+.rpc-gate { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; background: #f8fafc; margin-bottom: 6px; }
+.rpc-gate-text { font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.45; }
+.rpc-gate-btn { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
+#accForm label, #accCodeForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#accForm input[type="email"], #accForm input[type="text"], #accForm select, #accCodeForm input[type="text"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+#accSendBtn, #accVerifyBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#accResendBtn, #accSignOutBtn { margin-top: 8px; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer; }
+#accMsg, #accCodeMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+.acc-status { font-size: 14px; color: #111; line-height: 1.45; margin: 4px 0 8px; }

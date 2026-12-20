@@ -292,3 +292,22 @@ Expected GeoJSON shape:
   ]
 }
 ```
+
+
+## Accounts & closure approvals
+
+Posting planned road closures is limited to approved accounts. Viewing closures stays public — drivers, EMS, agencies and residents need no account.
+
+- **Account types:** closure company (`contractor`) and state / county agency (`agency`). Agency accounts with a `.gov` or `.us` email are approved automatically; every other request waits for an admin.
+- **Sign-in:** Supabase Auth (email one-time code, or the emailed sign-in link). No passwords.
+- **Who can post:** only approved accounts (and admins). The same rule is enforced by the database, so it cannot be bypassed from the browser.
+
+### One-time setup
+
+1. Run `supabase/migrations/20261221_accounts.sql` in the Supabase SQL editor (after `20261220_planned_closures.sql`).
+2. Supabase dashboard → Authentication → URL Configuration: add your site URL (`https://railroad-crossings-app.vercel.app/`) to the Redirect URLs so emailed sign-in links come back to the app.
+3. Supabase dashboard → Authentication → Email Templates → Magic Link: include `{{ .Token }}` in the template so the email shows the 6-digit code the in-app code field uses. (The emailed link also works.)
+4. Open the app, tap **Account**, and sign in once with your own email.
+5. Make yourself admin (Supabase SQL editor):
+   `update public.accounts set is_admin = true, status = 'approved' where email = 'you@example.com';`
+6. Pending requests now show under **Account → Pending approvals** (Approve / Deny).

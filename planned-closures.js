@@ -41,12 +41,17 @@
     return id;
   }
   function api(path, method, body, prefer) {
-    var h = { apikey: SUPABASE_KEY, Authorization: "Bearer " + SUPABASE_KEY, "Content-Type": "application/json" };
-    if (prefer) h.Prefer = prefer;
-    return fetch(SUPABASE_URL + "/rest/v1/" + path, {
-      method: method || "GET",
-      headers: h,
-      body: body ? JSON.stringify(body) : undefined
+    var tokenReady = window.RCAccounts && typeof window.RCAccounts.token === "function"
+      ? window.RCAccounts.token()
+      : Promise.resolve(null);
+    return tokenReady.then(function (token) {
+      var h = { apikey: SUPABASE_KEY, Authorization: "Bearer " + (token || SUPABASE_KEY), "Content-Type": "application/json" };
+      if (prefer) h.Prefer = prefer;
+      return fetch(SUPABASE_URL + "/rest/v1/" + path, {
+        method: method || "GET",
+        headers: h,
+        body: body ? JSON.stringify(body) : undefined
+      });
     }).then(function (res) {
       return res.text().then(function (text) {
         if (!res.ok) throw new Error("Closures service error (" + res.status + ")" + (text ? ": " + text.slice(0, 140) : ""));
@@ -54,6 +59,38 @@
         try { return JSON.parse(text); } catch (e) { return null; }
       });
     });
+  }
+
+  // ── Posting gate (approved accounts only) ──
+  function canPost() {
+    return !!(window.RCAccounts && window.RCAccounts.canPost && window.RCAccounts.canPost());
+  }
+  function renderPostGate() {
+    var form = document.getElementById("pcForm");
+    var gate = document.getElementById("pcGate");
+    var text = document.getElementById("pcGateText");
+    var btn = document.getElementById("pcGateBtn");
+    if (!form || !gate) return;
+    var ok = canPost();
+    form.hidden = !ok;
+    gate.hidden = ok;
+    if (ok) return;
+    var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
+    var msg;
+    if (!cur || !cur.session) {
+      msg = "Posting closures is limited to approved closure companies and state or county agencies. Sign in with your email to request access. Drivers and EMS keep using the app as before.";
+      if (btn) btn.textContent = "Sign in or request access";
+    } else if (cur.account && cur.account.status === "pending") {
+      msg = "Signed in as " + (cur.account.email || "") + ". Your account is waiting for approval \u2014 posting unlocks once an admin approves it.";
+      if (btn) btn.textContent = "View account";
+    } else if (cur.account && cur.account.status === "suspended") {
+      msg = "Signed in as " + (cur.account.email || "") + ". This account is suspended.";
+      if (btn) btn.textContent = "View account";
+    } else {
+      msg = "Checking your account\u2026";
+      if (btn) btn.textContent = "Account";
+    }
+    if (text) text.textContent = msg;
   }
 
   // ── Formatting ──
@@ -522,6 +559,11 @@
   function handleSubmit(e) {
     e.preventDefault();
     var msg = document.getElementById("pcFormMsg");
+    if (!canPost()) {
+      if (msg) msg.textContent = "Only approved closure companies and state or county agencies can post closures.";
+      renderPostGate();
+      return;
+    }
     var dotEl = document.getElementById("pcDot");
     var dot = normalizeDot(dotEl ? dotEl.value : "");
     if (dot.length < 3 || dot.length > 20) { if (msg) msg.textContent = "Enter a valid DOT number first."; return; }
@@ -575,6 +617,7 @@
     }).catch(function (err) {
       var m = err && err.message ? err.message : String(err);
       if (/does not exist|42P01/i.test(m)) m = "Closures are not set up yet. Run supabase/migrations/20261220_planned_closures.sql in the Supabase SQL editor.";
+      if (/row-level security|42501/i.test(m)) m = "Only approved closure companies and state or county agencies can post closures.";
       if (msg) msg.textContent = "Could not post closure: " + m;
     });
   }
@@ -664,8 +707,10 @@
         actions.appendChild(makeActionBtn("Reopen notice", function () { showNotice(reopenNotice(c), reopenSubject(c), "Reopen notice"); }));
       } else {
         actions.appendChild(makeActionBtn("Closure notice", function () { showNotice(closureNotice(c), closureSubject(c), "Closure notice"); }));
-        actions.appendChild(makeActionBtn("Mark reopened", function () { markReopened(c); }));
-        actions.appendChild(makeActionBtn("Cancel", function () { cancelClosure(c); }));
+        if (canPost()) {
+          actions.appendChild(makeActionBtn("Mark reopened", function () { markReopened(c); }));
+          actions.appendChild(makeActionBtn("Cancel", function () { cancelClosure(c); }));
+        }
       }
       row.appendChild(actions);
       listEl.appendChild(row);
@@ -875,6 +920,7 @@
   function openModal() {
     var m = document.getElementById("pcModal");
     if (m) m.style.display = "flex";
+    renderPostGate();
     loadClosures();
   }
   function closeModal() {
@@ -933,6 +979,14 @@
     if (copyBtn) copyBtn.addEventListener("click", copyNotice);
     var emailBtn = document.getElementById("pcEmailNotice");
     if (emailBtn) emailBtn.addEventListener("click", emailNotice);
+    var gateBtn = document.getElementById("pcGateBtn");
+    if (gateBtn) gateBtn.addEventListener("click", function () {
+      if (window.RCAccounts && window.RCAccounts.open) window.RCAccounts.open();
+    });
+    if (window.RCAccounts && window.RCAccounts.onChange) {
+      window.RCAccounts.onChange(function () { renderPostGate(); renderList(); });
+    }
+    renderPostGate();
   }
 
   window.RPC = {
