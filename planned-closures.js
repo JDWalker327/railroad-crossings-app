@@ -552,7 +552,7 @@
         closure_end: end.toISOString(),
         notified_at: notifiedVal ? new Date(notifiedVal + "T12:00:00").toISOString() : null,
         permit_status: roadType === "state" ? ((document.getElementById("pcPermit") || {}).value || "not_requested") : "not_needed",
-        detour: trimVal("pcDetour", 300),
+        detour: trimVal("pcDetour", 400),
         contact_name: trimVal("pcContactName", 80),
         contact_phone: trimVal("pcContactPhone", 40),
         status: "active",
@@ -766,42 +766,58 @@
     var status = document.getElementById("pcMapStatus");
     if (status) {
       status.textContent = detourMap.points.length === 0
-        ? "Tap the map to trace the detour from the crossing and back."
-        : detourMap.points.length + " point" + (detourMap.points.length === 1 ? "" : "s") + " · keep tapping to add turns, then press Use this route.";
+        ? "Tap where the detour leaves the road before the crossing, then each turn, and finish where it rejoins the road after the crossing."
+        : detourMap.points.length + " point" + (detourMap.points.length === 1 ? "" : "s") + " · keep tapping each turn, then press Use this route.";
     }
   }
-  function buildDetourText(legs, lastPoint, startPoint) {
-    var parts = [];
-    var prevBearing = null;
+  function turnWord(fromBearing, toBearing) {
+    var delta = ((toBearing - fromBearing + 540) % 360) - 180;
+    if (Math.abs(delta) < 20) return "continue";
+    return delta > 0 ? "right" : "left";
+  }
+  function turnPhrase(dir, onto) {
+    return dir === "continue" ? "continue straight onto " + onto : "turn " + dir + " onto " + onto;
+  }
+  function buildDetourText(legs, points, info) {
+    var road = (info && info.road) || "";
+    var cross = { lat: info.lat, lng: info.lon };
+    var first = points[0];
+    var last = points[points.length - 1];
+    var fromSide = compassName(bearingDeg(cross.lat, cross.lng, first.lat, first.lng));
+    var approach = bearingDeg(first.lat, first.lng, cross.lat, cross.lng);
+    var leave = bearingDeg(cross.lat, cross.lng, last.lat, last.lng);
+    var beforeMiles = haversineMiles(first.lat, first.lng, cross.lat, cross.lng);
+    var out = [];
+    var opening = "Coming from the " + fromSide + (road ? " on " + road : "") + ", " + fmtMiles(beforeMiles) + " before the crossing, ";
+    var prev = approach;
     legs.forEach(function (leg, i) {
-      var dir = compassName(leg.bearing);
-      var dist = fmtMiles(leg.miles);
-      var on = leg.road ? " on " + leg.road : "";
+      var dir = turnWord(prev, leg.bearing);
+      var onto = leg.road || (i === 0 ? "the detour road" : "the next road");
       if (i === 0) {
-        parts.push("From the crossing, head " + dir + " " + dist + on);
+        out.push(opening + turnPhrase(dir, onto) + " and travel " + fmtMiles(leg.miles) + ".");
       } else {
-        var delta = ((leg.bearing - prevBearing + 540) % 360) - 180;
-        var turn = Math.abs(delta) < 20 ? "continue" : (delta > 0 ? "turn right" : "turn left");
-        parts.push(turn + " (" + dir + ") " + dist + on);
+        var phrase = turnPhrase(dir, onto);
+        out.push(phrase.charAt(0).toUpperCase() + phrase.slice(1) + " and travel " + fmtMiles(leg.miles) + ".");
       }
-      prevBearing = leg.bearing;
+      prev = leg.bearing;
     });
-    var closes = haversineMiles(lastPoint.lat, lastPoint.lng, startPoint.lat, startPoint.lng) < 0.15;
-    var text = parts.join(", ");
-    if (closes) text += " back to the crossing";
-    text += ".";
-    return text.charAt(0).toUpperCase() + text.slice(1);
+    var backDir = turnWord(prev, leave);
+    if (backDir === "continue") {
+      out.push("Continue straight back onto " + (road || "the original road") + ", detour complete.");
+    } else {
+      out.push("Take a " + backDir + " back onto " + (road || "the original road") + ", detour complete.");
+    }
+    return out.join(" ");
   }
   function useDetourRoute() {
     var info = infoCache[detourMap.dot] || null;
     var status = document.getElementById("pcMapStatus");
     if (!info || info.lat == null || info.lon == null) return;
-    if (detourMap.points.length < 2) {
-      if (status) status.textContent = "Tap at least two points to trace the detour.";
+    var pts = detourMap.points.slice();
+    if (pts.length < 2) {
+      if (status) status.textContent = "Tap where the detour leaves the road, then each turn, and finish where it rejoins the road after the crossing.";
       return;
     }
-    var start = { lat: info.lat, lng: info.lon };
-    var pts = [start].concat(detourMap.points);
     var legs = [];
     for (var i = 1; i < pts.length; i++) {
       var a = pts[i - 1];
@@ -835,14 +851,14 @@
     chain.then(function () {
       if (useBtn) useBtn.disabled = false;
       var input = document.getElementById("pcDetour");
-      if (input) input.value = buildDetourText(legs, pts[pts.length - 1], start).slice(0, 300);
+      if (input) input.value = buildDetourText(legs, pts, info).slice(0, 400);
       closeDetourMap();
       var msg = document.getElementById("pcFormMsg");
       if (msg) msg.textContent = "Detour directions added — edit the text if you want to change the wording.";
     }).catch(function () {
       if (useBtn) useBtn.disabled = false;
       var input = document.getElementById("pcDetour");
-      if (input) input.value = buildDetourText(legs, pts[pts.length - 1], start).slice(0, 300);
+      if (input) input.value = buildDetourText(legs, pts, info).slice(0, 400);
       closeDetourMap();
     });
   }

@@ -327,7 +327,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <label for="pcEnd">Expected to reopen</label>
         <input id="pcEnd" type="datetime-local">
         <label for="pcDetour">Detour</label>
-        <input id="pcDetour" type="text" maxlength="300" placeholder="e.g. Detour via LA 424 to Main St">
+        <input id="pcDetour" type="text" maxlength="400" placeholder="e.g. Detour via LA 424 to Main St">
         <button id="pcMapBtn" class="rpc-map-btn" type="button" hidden>🗺 Draw detour on map</button>
         <label for="pcContactName">Contact name (optional)</label>
         <input id="pcContactName" type="text" maxlength="80" placeholder="e.g. J. Smith, Track Source">
@@ -358,7 +358,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       </div>
       <div id="pcMapCanvas" class="rpc-map-canvas"></div>
       <div class="rpc-map-foot">
-        <div id="pcMapStatus" class="rpc-map-status" aria-live="polite">Tap the map to trace the detour from the crossing and back.</div>
+        <div id="pcMapStatus" class="rpc-map-status" aria-live="polite">Tap where the detour leaves the road before the crossing, then each turn, and finish where it rejoins the road after the crossing.</div>
         <div class="rpc-map-actions">
           <button id="pcMapUndo" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Undo point</button>
           <button id="pcMapClear" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Clear</button>
