@@ -492,11 +492,18 @@
     var v = el ? String(el.value || "").trim() : "";
     return v ? v.slice(0, max) : null;
   }
+  function growDetour() {
+    var el = document.getElementById("pcDetour");
+    if (!el || el.tagName !== "TEXTAREA") return;
+    el.style.height = "auto";
+    el.style.height = Math.max(el.scrollHeight, 84) + "px";
+  }
   function resetForm() {
     ["pcDot", "pcNotified", "pcStart", "pcEnd", "pcDetour", "pcContactName", "pcContactPhone"].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.value = "";
     });
+    growDetour();
     var typeEl = document.getElementById("pcRoadType");
     if (typeEl) typeEl.value = "";
     roadTypeAuto = true;
@@ -852,6 +859,7 @@
       if (useBtn) useBtn.disabled = false;
       var input = document.getElementById("pcDetour");
       if (input) input.value = buildDetourText(legs, pts, info).slice(0, 400);
+      growDetour();
       closeDetourMap();
       var msg = document.getElementById("pcFormMsg");
       if (msg) msg.textContent = "Detour directions added — edit the text if you want to change the wording.";
@@ -859,6 +867,7 @@
       if (useBtn) useBtn.disabled = false;
       var input = document.getElementById("pcDetour");
       if (input) input.value = buildDetourText(legs, pts, info).slice(0, 400);
+      growDetour();
       closeDetourMap();
     });
   }
@@ -908,6 +917,8 @@
     });
     var form = document.getElementById("pcForm");
     if (form) form.addEventListener("submit", handleSubmit);
+    var detourEl = document.getElementById("pcDetour");
+    if (detourEl) detourEl.addEventListener("input", growDetour);
     var mapBtn = document.getElementById("pcMapBtn");
     if (mapBtn) mapBtn.addEventListener("click", openDetourMap);
     var mapClose = document.getElementById("pcMapClose");
