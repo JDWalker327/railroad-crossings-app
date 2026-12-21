@@ -1,0 +1,172 @@
+-- New Mexico and Oregon county contacts and non-emergency dispatch numbers.
+-- Run once in the Supabase SQL editor for project hbesqtcjkcjmzowhgowe,
+-- after 20261232_county_contacts_ne_nv.sql.
+--
+-- New Mexico (33 counties):
+--   phone          = county road department line from the New Mexico Association
+--                    of Counties member directory (Road Superintendent); where no
+--                    road official is listed, county Public Works, then County
+--                    Manager's Office, then County Clerk.
+--   dispatch_phone = county Sheriff's Office line from the New Mexico Sheriffs'
+--                    Association county roster.
+-- Oregon (36 counties):
+--   phone          = county Clerk line (courthouse) from the Oregon Association
+--                    of County Clerks directory.
+--   dispatch_phone = county primary 911 PSAP 24-hour line from the Oregon
+--                    Emergency Management PSAP Directory by county (multi-county
+--                    PSAPs mapped to each county they serve; where a county has
+--                    several primary PSAPs the county-wide one is used).
+-- Also adds the state DOT rows (S35 NMDOT, S41 ODOT).
+--
+-- Safe to re-run.
+
+alter table public.county_contacts add column if not exists dispatch_phone text;
+
+insert into public.county_contacts (fips, county_name, state, office, phone, dispatch_phone, website, source_url) values
+  ('35001', 'Bernalillo County', 'NM', 'Bernalillo County Road Department', '(505) 848-1548', '(505) 468-7089', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35003', 'Catron County', 'NM', 'Catron County Road Department', '(575) 533-6423', '(575) 533-6222', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35005', 'Chaves County', 'NM', 'Chaves County Road Department', '(575) 624-6610', '(575) 624-6500', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35006', 'Cibola County', 'NM', 'Cibola County Manager''s Office', '(505) 285-2590', '(505) 876-2053', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35007', 'Colfax County', 'NM', 'Colfax County Road Department', '(575) 445-8292', '(575) 445-5561', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35009', 'Curry County', 'NM', 'Curry County Road Department', '(575) 762-1501', '(575) 769-2335', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35011', 'De Baca County', 'NM', 'De Baca County Road Department', '(575) 355-3601', '(575) 355-7433', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35013', 'Doña Ana County', 'NM', 'Doña Ana County Manager''s Office', '(575) 525-5802', '(575) 525-1911', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35015', 'Eddy County', 'NM', 'Eddy County Road Department', '(575) 746-9540', '(575) 887-7551', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35017', 'Grant County', 'NM', 'Grant County Road Department', '(575) 313-0771', '(575) 574-0100', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35019', 'Guadalupe County', 'NM', 'Guadalupe County Road Department', '(575) 472-3306', '(575) 472-3711', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35021', 'Harding County', 'NM', 'Harding County Road Department', '(575) 673-2313', '(575) 673-2231', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35023', 'Hidalgo County', 'NM', 'Hidalgo County Road Department', '(575) 548-2672', '(575) 542-3833', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35025', 'Lea County', 'NM', 'Lea County Road Department', '(575) 391-2940', '(575) 396-8201', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35027', 'Lincoln County', 'NM', 'Lincoln County Road Department', '(575) 354-2922', '(575) 648-2341', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35028', 'Los Alamos County', 'NM', 'Los Alamos County Public Works', '(505) 662-8106', '(505) 622-8028', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35029', 'Luna County', 'NM', 'Luna County Road Department', '(575) 546-2703', '(575) 546-2655', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35031', 'McKinley County', 'NM', 'McKinley County Manager''s Office', '(505) 863-1400', '(505) 863-1410', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35033', 'Mora County', 'NM', 'Mora County Road Department', '(575) 387-5513', '(575) 387-2222', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35035', 'Otero County', 'NM', 'Otero County Road Department', '(575) 437-7636', '(575) 443-2931', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35037', 'Quay County', 'NM', 'Quay County Road Department', '(575) 461-3577', '(575) 461-2720', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35039', 'Rio Arriba County', 'NM', 'Rio Arriba County Road Department', '(505) 747-1402', '(505) 753-3329', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35041', 'Roosevelt County', 'NM', 'Roosevelt County Road Department', '(575) 356-5942', '(575) 356-4408', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35043', 'Sandoval County', 'NM', 'Sandoval County Public Works', '(505) 867-7617', '(505) 867-7526', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35045', 'San Juan County', 'NM', 'San Juan County Public Works', '(505) 325-5415', '(505) 334-6107', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35047', 'San Miguel County', 'NM', 'San Miguel County Public Works', '(505) 718-0884', '(505) 425-7589', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35049', 'Santa Fe County', 'NM', 'Santa Fe County Road Department', '(505) 986-6200', '(505) 986-2428', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35051', 'Sierra County', 'NM', 'Sierra County Road Department', '(575) 894-6881', '(575) 894-9150', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35053', 'Socorro County', 'NM', 'Socorro County Manager''s Office', '(575) 835-0589', '(575) 835-0941', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35055', 'Taos County', 'NM', 'Taos County Public Works', '(575) 737-6472', '(575) 737-6480', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35057', 'Torrance County', 'NM', 'Torrance County Road Department', '(505) 544-4668', '(505) 544-4900', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35059', 'Union County', 'NM', 'Union County Road Department', '(575) 374-9590', '(575) 374-2584', null, 'https://www.nmcounties.org/member-directory/'),
+  ('35061', 'Valencia County', 'NM', 'Valencia County Road Department', '(505) 866-2474', '(505) 866-3333', null, 'https://www.nmcounties.org/member-directory/'),
+  ('41001', 'Baker County', 'OR', 'Baker County Clerk (Courthouse)', '(541) 523-8207', '(541) 523-6415', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41003', 'Benton County', 'OR', 'Benton County Clerk (Courthouse)', '(541) 766-6832', '(541) 766-6911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41005', 'Clackamas County', 'OR', 'Clackamas County Clerk (Courthouse)', '(503) 722-6086', '(503) 655-8911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41007', 'Clatsop County', 'OR', 'Clatsop County Clerk (Courthouse)', '(503) 325-8511', '(503) 325-4411', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41009', 'Columbia County', 'OR', 'Columbia County Clerk (Courthouse)', '(503) 397-3796', '(503) 397-1521', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41011', 'Coos County', 'OR', 'Coos County Clerk (Courthouse)', '(541) 396-7601', '(541) 269-8911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41013', 'Crook County', 'OR', 'Crook County Clerk (Courthouse)', '(541) 447-6553', '(541) 416-0853', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41015', 'Curry County', 'OR', 'Curry County Clerk (Courthouse)', '(541) 247-3295', '(541) 247-6661', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41017', 'Deschutes County', 'OR', 'Deschutes County Clerk (Courthouse)', '(541) 388-6544', '(541) 693-7911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41019', 'Douglas County', 'OR', 'Douglas County Clerk (Courthouse)', '(541) 440-4324', '(541) 440-4471', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41021', 'Gilliam County', 'OR', 'Gilliam County Clerk (Courthouse)', '(541) 351-9450', '(541) 384-2080', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41023', 'Grant County', 'OR', 'Grant County Clerk (Courthouse)', '(541) 575-1675', '(541) 575-0195', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41025', 'Harney County', 'OR', 'Harney County Clerk (Courthouse)', '(541) 573-6641', '(541) 573-6028', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41027', 'Hood River County', 'OR', 'Hood River County Clerk (Courthouse)', '(541) 386-1442', '(541) 386-2711', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41029', 'Jackson County', 'OR', 'Jackson County Clerk (Courthouse)', '(541) 774-6125', '(541) 776-7206', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41031', 'Jefferson County', 'OR', 'Jefferson County Clerk (Courthouse)', '(541) 475-4451', '(541) 384-2080', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41033', 'Josephine County', 'OR', 'Josephine County Clerk (Courthouse)', '(541) 474-5243', '(541) 471-2667', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41035', 'Klamath County', 'OR', 'Klamath County Clerk (Courthouse)', '(541) 883-5134', '(541) 884-2152', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41037', 'Lake County', 'OR', 'Lake County Clerk (Courthouse)', '(541) 947-6006', '(541) 884-2152', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41039', 'Lane County', 'OR', 'Lane County Clerk (Courthouse)', '(541) 682-4328', '(541) 344-2211', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41041', 'Lincoln County', 'OR', 'Lincoln County Clerk (Courthouse)', '(541) 265-4131', '(503) 585-8910', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41043', 'Linn County', 'OR', 'Linn County Clerk (Courthouse)', '(541) 967-3831', '(541) 967-3911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41045', 'Malheur County', 'OR', 'Malheur County Clerk (Courthouse)', '(541) 473-5151', '(541) 473-5125', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41047', 'Marion County', 'OR', 'Marion County Clerk (Courthouse)', '(503) 588-3579', '(503) 585-8910', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41049', 'Morrow County', 'OR', 'Morrow County Clerk (Courthouse)', '(541) 676-5604', '(541) 676-5317', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41051', 'Multnomah County', 'OR', 'Multnomah County Clerk (Courthouse)', '(503) 988-3720', '(503) 760-6911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41053', 'Polk County', 'OR', 'Polk County Clerk (Courthouse)', '(503) 623-9217', '(503) 585-8910', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41055', 'Sherman County', 'OR', 'Sherman County Clerk (Courthouse)', '(541) 565-3606', '(541) 384-2080', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41057', 'Tillamook County', 'OR', 'Tillamook County Clerk (Courthouse)', '(503) 842-3402', '(503) 815-1911', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41059', 'Umatilla County', 'OR', 'Umatilla County Clerk (Courthouse)', '(541) 278-6297', '(541) 966-3651', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41061', 'Union County', 'OR', 'Union County Clerk (Courthouse)', '(541) 963-1006', '(541) 963-5112', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41063', 'Wallowa County', 'OR', 'Wallowa County Clerk (Courthouse)', '(541) 426-4543', '(541) 426-8206', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41065', 'Wasco County', 'OR', 'Wasco County Clerk (Courthouse)', '(541) 506-2530', '(541) 298-5508', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41067', 'Washington County', 'OR', 'Washington County Clerk (Courthouse)', '(503) 846-5800', '(503) 629-0111', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41069', 'Wheeler County', 'OR', 'Wheeler County Clerk (Courthouse)', '(541) 763-2374', '(541) 384-2080', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('41071', 'Yamhill County', 'OR', 'Yamhill County Clerk (Courthouse)', '(503) 434-7518', '(503) 434-6500', null, 'https://oacclerks.org/wp-content/uploads/2023/08/OACC-Clerks-Directory-2023_v7.pdf'),
+  ('S35', 'New Mexico DOT', 'NM', 'New Mexico DOT (NMDOT)', '(505) 795-1401', null, 'https://www.dot.nm.gov', 'https://www.nmlegis.gov/Publications/handbook/executive_departments_24.pdf'),
+  ('S41', 'Oregon DOT', 'OR', 'Oregon DOT (ODOT)', '(503) 986-3200', null, 'https://www.oregon.gov/odot', 'https://www.fhwa.dot.gov/keyfield/hwy.htm')
+on conflict (fips) do nothing;
+
+update public.county_contacts as c
+set dispatch_phone = v.phone
+from (values
+  ('35001', '(505) 468-7089'),
+  ('35003', '(575) 533-6222'),
+  ('35005', '(575) 624-6500'),
+  ('35006', '(505) 876-2053'),
+  ('35007', '(575) 445-5561'),
+  ('35009', '(575) 769-2335'),
+  ('35011', '(575) 355-7433'),
+  ('35013', '(575) 525-1911'),
+  ('35015', '(575) 887-7551'),
+  ('35017', '(575) 574-0100'),
+  ('35019', '(575) 472-3711'),
+  ('35021', '(575) 673-2231'),
+  ('35023', '(575) 542-3833'),
+  ('35025', '(575) 396-8201'),
+  ('35027', '(575) 648-2341'),
+  ('35028', '(505) 622-8028'),
+  ('35029', '(575) 546-2655'),
+  ('35031', '(505) 863-1410'),
+  ('35033', '(575) 387-2222'),
+  ('35035', '(575) 443-2931'),
+  ('35037', '(575) 461-2720'),
+  ('35039', '(505) 753-3329'),
+  ('35041', '(575) 356-4408'),
+  ('35043', '(505) 867-7526'),
+  ('35045', '(505) 334-6107'),
+  ('35047', '(505) 425-7589'),
+  ('35049', '(505) 986-2428'),
+  ('35051', '(575) 894-9150'),
+  ('35053', '(575) 835-0941'),
+  ('35055', '(575) 737-6480'),
+  ('35057', '(505) 544-4900'),
+  ('35059', '(575) 374-2584'),
+  ('35061', '(505) 866-3333'),
+  ('41001', '(541) 523-6415'),
+  ('41003', '(541) 766-6911'),
+  ('41005', '(503) 655-8911'),
+  ('41007', '(503) 325-4411'),
+  ('41009', '(503) 397-1521'),
+  ('41011', '(541) 269-8911'),
+  ('41013', '(541) 416-0853'),
+  ('41015', '(541) 247-6661'),
+  ('41017', '(541) 693-7911'),
+  ('41019', '(541) 440-4471'),
+  ('41021', '(541) 384-2080'),
+  ('41023', '(541) 575-0195'),
+  ('41025', '(541) 573-6028'),
+  ('41027', '(541) 386-2711'),
+  ('41029', '(541) 776-7206'),
+  ('41031', '(541) 384-2080'),
+  ('41033', '(541) 471-2667'),
+  ('41035', '(541) 884-2152'),
+  ('41037', '(541) 884-2152'),
+  ('41039', '(541) 344-2211'),
+  ('41041', '(503) 585-8910'),
+  ('41043', '(541) 967-3911'),
+  ('41045', '(541) 473-5125'),
+  ('41047', '(503) 585-8910'),
+  ('41049', '(541) 676-5317'),
+  ('41051', '(503) 760-6911'),
+  ('41053', '(503) 585-8910'),
+  ('41055', '(541) 384-2080'),
+  ('41057', '(503) 815-1911'),
+  ('41059', '(541) 966-3651'),
+  ('41061', '(541) 963-5112'),
+  ('41063', '(541) 426-8206'),
+  ('41065', '(541) 298-5508'),
+  ('41067', '(503) 629-0111'),
+  ('41069', '(541) 384-2080'),
+  ('41071', '(503) 434-6500')
+) as v(fips, phone)
+where c.fips = v.fips and (c.dispatch_phone is null or c.dispatch_phone = '');
