@@ -8,6 +8,7 @@ Crews post planned road closures for railroad work. Closures show on the map for
 2. Run `supabase/migrations/20261220_planned_closures.sql`.
 3. Run `supabase/migrations/20261221_accounts.sql`.
 4. Run `supabase/migrations/20261222_county_contacts.sql` (county road-department contacts).
+5. Run `supabase/migrations/20261223_county_contacts_tx.sql` (Texas county judges + TxDOT).
 
 ## How it works
 
