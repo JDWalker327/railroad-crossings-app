@@ -525,6 +525,19 @@
       tel.textContent = "📞 " + contact.phone;
       callEl.appendChild(tel);
       el.appendChild(callEl);
+      if (contact.dispatch_phone) {
+        var dispOffice = document.createElement("div");
+        dispOffice.className = "rpc-county-office";
+        dispOffice.textContent = "Non-emergency dispatch — " + (contact.county_name || county.name) + " Sheriff's Office";
+        el.appendChild(dispOffice);
+        var dispCall = document.createElement("div");
+        dispCall.className = "rpc-county-call";
+        var dispTel = document.createElement("a");
+        dispTel.href = telHref(contact.dispatch_phone);
+        dispTel.textContent = "📞 " + contact.dispatch_phone;
+        dispCall.appendChild(dispTel);
+        el.appendChild(dispCall);
+      }
       var srcUrl = contact.source_url || contact.website || "";
       if (srcUrl) {
         var note = document.createElement("div");
