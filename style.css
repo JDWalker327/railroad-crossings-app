@@ -1121,3 +1121,20 @@ body.map-modal-open {
 #accResendBtn, #accSignOutBtn { margin-top: 8px; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer; }
 #accMsg, #accCodeMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
 .acc-status { font-size: 14px; color: #111; line-height: 1.45; margin: 4px 0 8px; }
+
+/* County / road-authority contact (planned closures) */
+.rpc-county { margin-top: 8px; padding: 10px 11px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; font-size: 13px; line-height: 1.4; color: #1e293b; }
+.rpc-county[hidden] { display: none; }
+.rpc-county-place { font-weight: 700; font-size: 13px; color: #0f172a; }
+.rpc-county-office { font-size: 12px; color: #334155; margin-top: 5px; }
+.rpc-county-call { margin-top: 2px; }
+.rpc-county-call a { color: #1d4ed8; font-weight: 700; font-size: 15px; text-decoration: none; }
+.rpc-county-missing { font-size: 12px; color: #475569; margin-top: 4px; }
+.rpc-county-actions { margin-top: 6px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.rpc-county-link { font-size: 12px; font-weight: 700; color: #1d4ed8; background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+.rpc-county-note { font-size: 11px; color: #64748b; margin-top: 4px; }
+.rpc-county-note a { color: #1d4ed8; text-decoration: underline; }
+.rpc-county-add { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.rpc-county-add input { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; color: #111; }
+.rpc-county-add button { padding: 8px; border: 0; border-radius: 6px; background: #1d4ed8; color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; }
+.rpc-county-add button:disabled { opacity: .6; cursor: default; }

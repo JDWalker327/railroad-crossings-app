@@ -416,6 +416,204 @@
       hintEl.textContent = bits.join(" ");
     }
     update30DayHint();
+    updateCountyBlock();
+  }
+
+  // ── County / road-authority contact (who to call before closing) ──
+  var COUNTY_TABLE = "county_contacts";
+  var FCC_AREA_URL = "https://geo.fcc.gov/api/census/area";
+  var countyByDot = {};   // dot -> { loading, county }
+  var contactByFips = {}; // fips -> { loading, row }
+  var countyOpen = false;
+
+  function fetchCounty(info) {
+    return fetch(FCC_AREA_URL + "?lat=" + encodeURIComponent(info.lat) + "&lon=" + encodeURIComponent(info.lon) + "&format=json")
+      .then(function (res) { return res.ok ? res.json() : null; })
+      .then(function (json) {
+        var r = json && json.results && json.results[0];
+        if (!r) return null;
+        return {
+          fips: r.county_fips, name: r.county_name, state: r.state_code,
+          stateFips: r.state_fips, stateName: r.state_name
+        };
+      });
+  }
+
+  function fetchContact(fips) {
+    return api(COUNTY_TABLE + "?select=*&fips=eq." + encodeURIComponent(fips) + "&limit=1")
+      .then(function (rows) { return rows && rows[0] ? rows[0] : null; });
+  }
+
+  function telHref(phone) {
+    return "tel:" + String(phone || "").replace(/[^0-9+]/g, "");
+  }
+
+  function updateCountyBlock() {
+    var el = document.getElementById("pcCounty");
+    if (!el) return;
+    var dotEl = document.getElementById("pcDot");
+    var typeEl = document.getElementById("pcRoadType");
+    var dot = normalizeDot(dotEl ? dotEl.value : "");
+    var info = infoCache[dot] || null;
+    var type = typeEl ? typeEl.value : "";
+    el.innerHTML = "";
+    el.hidden = true;
+    if (!info || info.lat == null || info.lon == null) return;
+
+    var loc = countyByDot[dot];
+    if (!loc) {
+      countyByDot[dot] = { loading: true };
+      fetchCounty(info).then(function (c) {
+        countyByDot[dot] = { loading: false, county: c || null };
+        updateCountyBlock();
+      }).catch(function () {
+        countyByDot[dot] = { loading: false, county: null };
+        updateCountyBlock();
+      });
+      return;
+    }
+    if (loc.loading) return;
+    var county = loc.county;
+    if (!county) return;
+
+    var isState = type === "state";
+    var fips = isState ? ("S" + county.stateFips) : county.fips;
+
+    var placeEl = document.createElement("div");
+    placeEl.className = "rpc-county-place";
+    placeEl.textContent = "📍 " + county.name + ", " + county.state;
+    el.appendChild(placeEl);
+    el.hidden = false;
+
+    if (!type) {
+      var pick = document.createElement("div");
+      pick.className = "rpc-county-missing";
+      pick.textContent = "Choose the road type to see who to call before closing.";
+      el.appendChild(pick);
+      return;
+    }
+
+    var cached = contactByFips[fips];
+    if (!cached) {
+      contactByFips[fips] = { loading: true };
+      fetchContact(fips).then(function (row) {
+        contactByFips[fips] = { loading: false, row: row || null };
+        updateCountyBlock();
+      }).catch(function () {
+        contactByFips[fips] = { loading: false, row: null };
+        updateCountyBlock();
+      });
+    }
+    if (!contactByFips[fips] || contactByFips[fips].loading) {
+      var wait = document.createElement("div");
+      wait.className = "rpc-county-missing";
+      wait.textContent = "Looking up who to call…";
+      el.appendChild(wait);
+      return;
+    }
+
+    var contact = contactByFips[fips].row;
+    if (contact && contact.phone) {
+      var officeEl = document.createElement("div");
+      officeEl.className = "rpc-county-office";
+      officeEl.textContent = "Call " + (contact.office || (isState ? county.stateName + " state highway department" : county.name + " road department"));
+      el.appendChild(officeEl);
+      var callEl = document.createElement("div");
+      callEl.className = "rpc-county-call";
+      var tel = document.createElement("a");
+      tel.href = telHref(contact.phone);
+      tel.textContent = "📞 " + contact.phone;
+      callEl.appendChild(tel);
+      el.appendChild(callEl);
+      var srcUrl = contact.source_url || contact.website || "";
+      if (srcUrl) {
+        var note = document.createElement("div");
+        note.className = "rpc-county-note";
+        var srcLink = document.createElement("a");
+        srcLink.href = srcUrl;
+        srcLink.target = "_blank";
+        srcLink.rel = "noopener";
+        srcLink.textContent = "Official page";
+        note.appendChild(srcLink);
+        note.appendChild(document.createTextNode(" · confirm before closing"));
+        el.appendChild(note);
+      }
+      return;
+    }
+
+    var miss = document.createElement("div");
+    miss.className = "rpc-county-missing";
+    miss.textContent = isState
+      ? "No number on file yet for the " + county.stateName + " state highway department."
+      : "No number on file yet for " + county.name + ".";
+    el.appendChild(miss);
+
+    var actions = document.createElement("div");
+    actions.className = "rpc-county-actions";
+    var search = document.createElement("a");
+    search.className = "rpc-county-link";
+    search.target = "_blank";
+    search.rel = "noopener";
+    search.href = "https://www.google.com/search?q=" + encodeURIComponent(
+      isState ? county.stateName + " DOT permits road closure phone" : county.name + " " + county.state + " road department phone"
+    );
+    search.textContent = "Look up the number →";
+    actions.appendChild(search);
+    if (canPost()) {
+      var addBtn = document.createElement("button");
+      addBtn.type = "button";
+      addBtn.className = "rpc-county-link";
+      addBtn.textContent = countyOpen ? "Cancel" : "＋ Add this number";
+      addBtn.addEventListener("click", function () { countyOpen = !countyOpen; updateCountyBlock(); });
+      actions.appendChild(addBtn);
+    }
+    el.appendChild(actions);
+
+    if (countyOpen && canPost()) el.appendChild(buildCountyForm(county, fips, isState));
+  }
+
+  function buildCountyForm(county, fips, isState) {
+    var form = document.createElement("div");
+    form.className = "rpc-county-add";
+    var office = document.createElement("input");
+    office.type = "text";
+    office.maxLength = 80;
+    office.placeholder = isState ? "Office, e.g. " + county.stateName + " DOT permits" : "Office, e.g. " + county.name + " Road Department";
+    var phone = document.createElement("input");
+    phone.type = "tel";
+    phone.maxLength = 40;
+    phone.placeholder = "Phone, e.g. (225) 555-0100";
+    var save = document.createElement("button");
+    save.type = "button";
+    save.textContent = "Save number";
+    var msg = document.createElement("div");
+    msg.className = "rpc-county-note";
+    save.addEventListener("click", function () {
+      var ph = phone.value.trim();
+      var of = office.value.trim();
+      if (!ph) { msg.textContent = "Enter the phone number first."; return; }
+      save.disabled = true;
+      msg.textContent = "Saving…";
+      api(COUNTY_TABLE, "POST", [{
+        fips: fips,
+        county_name: isState ? county.stateName + " DOT" : county.name,
+        state: county.state,
+        office: of,
+        phone: ph
+      }], "return=representation").then(function (saved) {
+        contactByFips[fips] = { loading: false, row: saved && saved[0] ? saved[0] : { office: of, phone: ph } };
+        countyOpen = false;
+        updateCountyBlock();
+      }).catch(function (err) {
+        save.disabled = false;
+        msg.textContent = "Could not save: " + err.message;
+      });
+    });
+    form.appendChild(office);
+    form.appendChild(phone);
+    form.appendChild(save);
+    form.appendChild(msg);
+    return form;
   }
 
   function update30DayHint() {
@@ -544,6 +742,7 @@
     var typeEl = document.getElementById("pcRoadType");
     if (typeEl) typeEl.value = "";
     roadTypeAuto = true;
+    countyOpen = false;
     var permit = document.getElementById("pcPermit");
     if (permit) permit.value = "not_requested";
     near.items = [];
