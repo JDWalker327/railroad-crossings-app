@@ -86,9 +86,10 @@ async function rcGet(url, key) {
   return data;
 }
 
-// Reads RevenueCat customers from the cursor forward, keeping the ones with an
-// active entitlement. Each customer in the list already carries its active
-// entitlements and attributes, so no extra request per customer is needed.
+// Reads RevenueCat customers from the cursor forward. A customer counts as a
+// subscriber when they have a live entitlement, or (when their product is not
+// attached to an entitlement) when one of their subscriptions still gives
+// access. Only email-identified customers get that extra subscription check.
 async function revenueCatPage(cursor, deadline) {
   const projectId = String(process.env.REVENUECAT_PROJECT_ID || "").trim();
   const key = String(process.env.REVENUECAT_V2_SECRET_API_KEY || process.env.REVENUECAT_SECRET_API_KEY || "").trim();
@@ -96,36 +97,70 @@ async function revenueCatPage(cursor, deadline) {
   const out = new Map();
   const base = RC_ORIGIN + "/v2/projects/" + encodeURIComponent(projectId);
   const abs = function (p) { return String(p).startsWith("http") ? p : RC_ORIGIN + (String(p).startsWith("/v2/") ? "" : "/v2") + p; };
+  const emailOf = function (cust) {
+    const attrItems = cust && cust.attributes && Array.isArray(cust.attributes.items) ? cust.attributes.items : [];
+    const hit = attrItems.find(function (a) { return a && /email/i.test(String(a.name || a.key || "")) && a.value; });
+    if (hit) return String(hit.value).trim().toLowerCase();
+    const id = String((cust && cust.id) || "");
+    return EMAIL_PATTERN.test(id) ? id.trim().toLowerCase() : "";
+  };
+
+  let pageUrl = base + "/customers?limit=100";
+  let pending = [];
+  if (cursor) {
+    if (cursor.charAt(0) === "{") {
+      try {
+        const c = JSON.parse(cursor);
+        pageUrl = c && c.p ? abs(c.p) : "";
+        pending = c && Array.isArray(c.q) ? c.q : [];
+      } catch (e) { pageUrl = ""; }
+    } else {
+      pageUrl = abs(cursor);
+    }
+  }
+
   let scanned = 0;
-  let next = cursor ? abs(cursor) : base + "/customers?limit=100";
   let pages = 0;
-  while (next && Date.now() < deadline && pages < 40) {
-    const data = await rcGet(next, key);
+  const pageDeadline = deadline - 3000;
+  while (pageUrl && Date.now() < pageDeadline && pages < 40) {
+    const data = await rcGet(pageUrl, key);
     pages++;
     for (const cust of (data && data.items) || []) {
       scanned++;
       if (!cust) continue;
       const entItems = cust.active_entitlements && Array.isArray(cust.active_entitlements.items) ? cust.active_entitlements.items : [];
       const live = entItems.find(function (e) { return e && (!e.expires_at || e.expires_at > Date.now()); });
-      if (!live) continue;
-      let email = "";
-      const attrItems = cust.attributes && Array.isArray(cust.attributes.items) ? cust.attributes.items : [];
-      const hit = attrItems.find(function (a) { return a && /email/i.test(String(a.name || a.key || "")) && a.value; });
-      if (hit) email = String(hit.value).trim().toLowerCase();
-      if (!email && EMAIL_PATTERN.test(String(cust.id || ""))) email = String(cust.id).trim().toLowerCase();
-      if (!email) {
-        const attrs = await rcGet(base + "/customers/" + encodeURIComponent(String(cust.id)) + "/attributes?limit=50", key).catch(function () { return null; });
-        const h2 = ((attrs && attrs.items) || []).find(function (a) { return a && /email/i.test(String(a.name || a.key || "")) && a.value; });
-        if (h2) email = String(h2.value).trim().toLowerCase();
+      const email = emailOf(cust);
+      if (live) {
+        const rowKey = email || String(cust.id || "");
+        if (rowKey) out.set(rowKey, { status: "active", no_email: !email });
+      } else if (email) {
+        pending.push({ id: String(cust.id || ""), email: email });
       }
-      // Customers with an active entitlement but no email on file (for example
-      // anonymous Play / App Store buyers) are kept, keyed by their RevenueCat
-      // customer id, so they still show up in the list.
-      const rowKey = email || String(cust.id || "");
-      if (rowKey) out.set(rowKey, { status: "active", no_email: !email });
     }
-    next = data && data.next_page ? abs(data.next_page) : "";
+    pageUrl = data && data.next_page ? abs(data.next_page) : "";
   }
+
+  let i = 0;
+  while (i < pending.length && Date.now() < deadline) {
+    const batch = pending.slice(i, i + 6);
+    i += batch.length;
+    const results = await Promise.all(batch.map(function (c) {
+      return rcGet(base + "/customers/" + encodeURIComponent(c.id) + "/subscriptions", key)
+        .then(function (d) { return { c: c, d: d }; })
+        .catch(function () { return null; });
+    }));
+    results.forEach(function (r) {
+      if (!r || !r.c) return;
+      const items = (r.d && r.d.items) || [];
+      const active = items.find(function (s) { return s && (s.gives_access === true || LISTED_STATUSES[s.status]); });
+      if (!active) return;
+      if (!out.has(r.c.email)) out.set(r.c.email, { status: active.status || "active", no_email: false });
+    });
+  }
+
+  const leftover = pending.slice(i);
+  const next = pageUrl || leftover.length ? JSON.stringify({ p: pageUrl, q: leftover }) : "";
   return { configured: true, emails: out, scanned: scanned, next: next };
 }
 
