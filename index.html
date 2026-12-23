@@ -372,7 +372,18 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <div id="accSignedOut">
         <form id="accForm">
           <label for="accEmail">Email</label>
-          <input id="accEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@company.com">
+          <input id="accEmail" type="email" autocomplete="username" inputmode="email" placeholder="you@company.com">
+          <label for="accPassword">Password</label>
+          <input id="accPassword" type="password" autocomplete="current-password" placeholder="Your password">
+          <button id="accSendBtn" type="submit">Sign in</button>
+          <div id="accMsg" aria-live="polite"></div>
+        </form>
+        <button id="accSetupToggle" type="button">First time signing in, or forgot your password?</button>
+
+        <form id="accSetupForm" hidden>
+          <p class="rbc-note">We'll email you a 6-digit code. After you enter it you'll choose a password.</p>
+          <label for="accSetupEmail">Email</label>
+          <input id="accSetupEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@company.com">
           <label for="accType">Account type</label>
           <select id="accType">
             <option value="contractor">Closure company (Track Source, railroad contractors)</option>
@@ -380,15 +391,27 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           </select>
           <label for="accCompany">Company or agency name (optional)</label>
           <input id="accCompany" type="text" maxlength="80" placeholder="e.g. Track Source">
-          <button id="accSendBtn" type="submit">Send sign-in code</button>
-          <div id="accMsg" aria-live="polite"></div>
+          <button id="accSetupSendBtn" type="submit">Email me a code</button>
+          <div id="accSetupMsg" aria-live="polite"></div>
         </form>
+
         <form id="accCodeForm" hidden>
           <label for="accCode">Code sent to <span id="accCodeEmail"></span></label>
           <input id="accCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code">
-          <button id="accVerifyBtn" type="submit">Sign in</button>
+          <button id="accVerifyBtn" type="submit">Verify code</button>
           <button id="accResendBtn" type="button">Send a new code</button>
+          <button id="accCodeBack" type="button">Use a different email</button>
           <div id="accCodeMsg" aria-live="polite"></div>
+        </form>
+
+        <form id="accSetPwForm" hidden>
+          <p class="rbc-note">Choose a password for <strong id="accSetPwEmail"></strong>. You'll sign in with it from now on.</p>
+          <label for="accNewPw">Password (at least 8 characters)</label>
+          <input id="accNewPw" type="password" autocomplete="new-password" placeholder="New password">
+          <label for="accNewPw2">Repeat password</label>
+          <input id="accNewPw2" type="password" autocomplete="new-password" placeholder="Repeat password">
+          <button id="accSetPwBtn" type="submit">Save password</button>
+          <div id="accSetPwMsg" aria-live="polite"></div>
         </form>
       </div>
 

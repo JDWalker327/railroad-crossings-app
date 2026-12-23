@@ -1115,11 +1115,12 @@ body.map-modal-open {
 .rpc-gate { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 12px; background: #f8fafc; margin-bottom: 6px; }
 .rpc-gate-text { font-size: 13px; color: #334155; margin: 0 0 10px; line-height: 1.45; }
 .rpc-gate-btn { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
-#accForm label, #accCodeForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
-#accForm input[type="email"], #accForm input[type="text"], #accForm select, #accCodeForm input[type="text"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
-#accSendBtn, #accVerifyBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
-#accResendBtn, #accSignOutBtn { margin-top: 8px; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer; }
-#accMsg, #accCodeMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+#accForm label, #accCodeForm label, #accSetupForm label, #accSetPwForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#accForm input[type="email"], #accForm input[type="password"], #accForm select, #accSetupForm input[type="email"], #accSetupForm input[type="text"], #accSetupForm select, #accCodeForm input[type="text"], #accSetPwForm input[type="password"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+#accSendBtn, #accSetupSendBtn, #accVerifyBtn, #accSetPwBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#accResendBtn, #accCodeBack, #accSignOutBtn { margin-top: 8px; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer; }
+#accSetupToggle { margin-top: 12px; width: 100%; padding: 6px; border: 0; background: none; color: #b45309; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
+#accMsg, #accSetupMsg, #accCodeMsg, #accSetPwMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
 #accAddForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
 #accAddForm input[type="email"], #accAddForm input[type="text"], #accAddForm select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
 #accAddBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }

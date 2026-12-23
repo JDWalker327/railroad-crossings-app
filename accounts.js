@@ -1,6 +1,8 @@
 /* Accounts & approvals
  *
- * Sign in with email (Supabase Auth) to request a closure-posting account:
+ * Sign in with email and password (Supabase Auth) to request a closure-posting
+ * account. First-time users and password resets get a 6-digit code by email,
+ * then choose a password:
  *  - contractor: closure company (Track Source, railroad contractors)
  *  - agency: state / county agency (free; .gov / .us emails are approved automatically)
  *  - is_admin: can approve or deny pending accounts
@@ -25,7 +27,7 @@
     }
   } catch (e) {}
 
-  var state = { session: null, account: null, loading: true };
+  var state = { session: null, account: null, loading: true, needsPassword: false, setupOpen: false };
   var listeners = [];
   var pending = null;
   var linkError = readLinkError();
@@ -177,10 +179,13 @@
       state.session = session || null;
       if (!session || !session.user) {
         state.account = null;
+        state.needsPassword = false;
         state.loading = false;
         notify();
         return null;
       }
+      var userMeta = session.user.user_metadata || {};
+      state.needsPassword = !userMeta.pw_set && !viewAsSaved();
       var uid = session.user.id;
       var access = session.access_token;
       return rest(TABLE + "?select=*&id=eq." + encodeURIComponent(uid), {}, access)
@@ -228,6 +233,28 @@
     }
     return attempt(0).then(function () {
       savePending(null);
+      return true;
+    });
+  }
+
+  function signIn(email, password) {
+    if (!sb) return Promise.reject(new Error("Accounts are unavailable right now."));
+    return sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+      if (res.error) throw res.error;
+      state.needsPassword = false;
+      state.setupOpen = false;
+      return loadAccount();
+    });
+  }
+
+  function setPassword(password) {
+    if (!sb) return Promise.reject(new Error("Accounts are unavailable right now."));
+    return sb.auth.updateUser({ password: password }).then(function (res) {
+      if (res.error) throw res.error;
+      return sb.auth.updateUser({ data: { pw_set: true } }).catch(function () {});
+    }).then(function () {
+      state.needsPassword = false;
+      state.setupOpen = false;
       return loadAccount();
     });
   }
@@ -238,6 +265,8 @@
       try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
       state.session = null;
       state.account = null;
+      state.needsPassword = false;
+      state.setupOpen = false;
       notify();
     });
   }
@@ -442,13 +471,27 @@
   function renderSignedOut() {
     var codeForm = byId("accCodeForm");
     if (!codeForm) return;
+    var signInForm = byId("accForm");
+    var setupForm = byId("accSetupForm");
+    var setupToggle = byId("accSetupToggle");
+    var setPwForm = byId("accSetPwForm");
     var hasPending = !!(pending && pending.email);
-    codeForm.hidden = !hasPending;
+    var needsPw = !!state.needsPassword;
+
+    if (setPwForm) setPwForm.hidden = !needsPw;
+    if (signInForm) signInForm.hidden = needsPw || hasPending || !!state.setupOpen;
+    if (setupForm) setupForm.hidden = needsPw || hasPending || !state.setupOpen;
+    if (setupToggle) setupToggle.hidden = needsPw || hasPending || !!state.setupOpen;
+    codeForm.hidden = needsPw || !hasPending;
+
     if (hasPending) {
       var codeEmail = byId("accCodeEmail");
       if (codeEmail) codeEmail.textContent = pending.email;
-      var emailEl = byId("accEmail");
-      if (emailEl && !emailEl.value) emailEl.value = pending.email;
+    }
+    if (needsPw) {
+      var pwEmail = byId("accSetPwEmail");
+      var cur = state.session && state.session.user ? state.session.user.email : "";
+      if (pwEmail) pwEmail.textContent = cur || "";
     }
   }
 
@@ -463,7 +506,7 @@
     var acct = state.account;
     var signed = !!(state.session && state.session.user);
 
-    if (!signed) {
+    if (!signed || state.needsPassword) {
       signedOut.hidden = false;
       signedIn.hidden = true;
       if (admin) admin.hidden = true;
@@ -471,8 +514,8 @@
       if (bar) bar.textContent = "";
       renderSignedOut();
       renderViewAsBar();
-      if (linkError) {
-        setMsg("accMsg", "That sign-in link didn't work (" + linkError + "). Enter the 6-digit code from the email instead, or send a new code.");
+      if (!state.needsPassword && linkError) {
+        setMsg("accMsg", "That sign-in link didn't work (" + linkError + "). Use the password option below to get a new code.");
       }
       return;
     }
@@ -535,24 +578,59 @@
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
       var emailEl = byId("accEmail");
+      var pwEl = byId("accPassword");
+      var email = emailEl ? emailEl.value.trim() : "";
+      var password = pwEl ? pwEl.value : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setMsg("accMsg", "Enter a valid email address.");
+        return;
+      }
+      if (!password) {
+        setMsg("accMsg", "Enter your password. First time here? Use the link below to set one.");
+        return;
+      }
+      setMsg("accMsg", "Signing in…");
+      signIn(email, password).then(function () {
+        setMsg("accMsg", "");
+        if (pwEl) pwEl.value = "";
+      }).catch(function (err) {
+        setMsg("accMsg", "Could not sign in: " + (err && err.message ? err.message : String(err)) + ". If this is your first time, use the link below to set a password.");
+      });
+    });
+
+    var setupToggle = byId("accSetupToggle");
+    if (setupToggle) setupToggle.addEventListener("click", function () {
+      state.setupOpen = true;
+      renderSignedOut();
+      var setupEmail = byId("accSetupEmail");
+      var signInEmail = byId("accEmail");
+      if (setupEmail && signInEmail && !setupEmail.value) setupEmail.value = signInEmail.value;
+      if (setupEmail) setupEmail.focus();
+    });
+
+    var setupForm = byId("accSetupForm");
+    if (setupForm) setupForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var emailEl = byId("accSetupEmail");
       var typeEl = byId("accType");
       var companyEl = byId("accCompany");
       var email = emailEl ? emailEl.value.trim() : "";
       var type = typeEl ? typeEl.value : "contractor";
       var company = companyEl ? companyEl.value.trim() : "";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        setMsg("accMsg", "Enter a valid email address.");
+        setMsg("accSetupMsg", "Enter a valid email address.");
         return;
       }
-      setMsg("accMsg", "Sending sign-in code\u2026");
+      setMsg("accSetupMsg", "Sending code…");
       sendCode(email, type, company).then(function () {
+        state.setupOpen = false;
         renderSignedOut();
-        setMsg("accMsg", "");
-        setMsg("accCodeMsg", "Check your email. Type the 6-digit code below to sign in. (The link only works if you open it on this device.)");
+        setMsg("accSetupMsg", "");
+        setMsg("accCodeMsg", "Check your email for the 6-digit code, then enter it below to choose your password.");
         var codeEl = byId("accCode");
         if (codeEl) { codeEl.value = ""; codeEl.focus(); }
       }).catch(function (err) {
-        setMsg("accMsg", "Could not send the code: " + (err && err.message ? err.message : String(err)));
+        setMsg("accSetupMsg", "Could not send the code: " + (err && err.message ? err.message : String(err)));
       });
     });
 
@@ -565,9 +643,13 @@
         setMsg("accCodeMsg", "Enter your email and send a new code first.");
         return;
       }
-      setMsg("accCodeMsg", "Signing in\u2026");
+      setMsg("accCodeMsg", "Checking code…");
       verifyCode(email, codeEl ? codeEl.value : "").then(function () {
         setMsg("accCodeMsg", "");
+        state.needsPassword = true;
+        renderSignedOut();
+        var pwEl = byId("accNewPw");
+        if (pwEl) { pwEl.value = ""; pwEl.focus(); }
       }).catch(function (err) {
         setMsg("accCodeMsg", "Could not sign in: " + (err && err.message ? err.message : String(err)));
       });
@@ -581,6 +663,34 @@
         setMsg("accCodeMsg", "New code sent. Check your email.");
       }).catch(function (err) {
         setMsg("accCodeMsg", "Could not send the code: " + (err && err.message ? err.message : String(err)));
+      });
+    });
+
+    var codeBack = byId("accCodeBack");
+    if (codeBack) codeBack.addEventListener("click", function () {
+      savePending(null);
+      state.setupOpen = false;
+      setMsg("accCodeMsg", "");
+      renderSignedOut();
+    });
+
+    var setPwForm = byId("accSetPwForm");
+    if (setPwForm) setPwForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var pw1 = byId("accNewPw");
+      var pw2 = byId("accNewPw2");
+      var v1 = pw1 ? pw1.value : "";
+      var v2 = pw2 ? pw2.value : "";
+      if (v1.length < 8) { setMsg("accSetPwMsg", "Use at least 8 characters."); return; }
+      if (v1 !== v2) { setMsg("accSetPwMsg", "The two passwords don't match."); return; }
+      setMsg("accSetPwMsg", "Saving password…");
+      setPassword(v1).then(function () {
+        setMsg("accSetPwMsg", "");
+        if (pw1) pw1.value = "";
+        if (pw2) pw2.value = "";
+        close();
+      }).catch(function (err) {
+        setMsg("accSetPwMsg", "Could not save the password: " + (err && err.message ? err.message : String(err)));
       });
     });
 
@@ -637,10 +747,12 @@
     }
     if (sb) {
       sb.auth.onAuthStateChange(function () {
-        setTimeout(loadAccount, 0);
+        setTimeout(function () {
+          loadAccount().then(function () { if (state.needsPassword) open(); });
+        }, 0);
       });
     }
-    loadAccount();
+    loadAccount().then(function () { if (state.needsPassword) open(); });
   }
 
   window.RCAccounts = {

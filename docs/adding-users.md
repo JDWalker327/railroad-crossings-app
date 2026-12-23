@@ -38,6 +38,13 @@ them and see exactly what they see. A bar at the top of the screen shows
 "Viewing as <their email>" with **Switch back to my account** to return to
 your own login.
 
+## Passwords
+
+Signing in takes an email and a password. First-time users (and anyone who
+forgot their password) tap "First time signing in, or forgot your password?",
+get a 6-digit code by email, and choose a password after entering the code.
+People you add under Add a user do the same the first time they sign in.
+
 ## Notes
 
 - The admin check is enforced on the server: only a signed-in admin can add
