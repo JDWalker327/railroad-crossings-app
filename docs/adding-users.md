@@ -1,51 +1,48 @@
 # Adding an authorized user
 
-The road-closure side lets a person create their own account row by signing in
-with their email. Rows for a Gmail / non-.gov address always start as
-**pending**, and only an admin can approve them. So adding someone is two
-steps: they sign in once, then an admin approves them.
+Admins manage users right in the app: **Account → Add a user**.
 
-## One-time: make yourself an admin
+## One-time setup (two things)
 
-Sign in once on the live app (https://railroad-crossings-app.vercel.app),
-then run this in the Supabase SQL editor (project hbesqtcjkcjmzowhgowe):
+1. Make yourself an admin. Sign in once on the live app
+   (https://railroad-crossings-app.vercel.app), then run this in the Supabase
+   SQL editor (project hbesqtcjkcjmzowhgowe):
 
-```sql
-update public.accounts
-set is_admin = true, status = 'approved'
-where email = 'you@example.com';
-```
+   ```sql
+   update public.accounts
+   set is_admin = true, status = 'approved'
+   where email = 'you@example.com';
+   ```
 
-Reload the app. The **Account** panel now shows **Pending approvals**.
+2. Add the Supabase service role key to Vercel, so the app can invite people
+   and sign you in as them: Vercel project → Settings → Environment Variables
+   → add `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Project Settings → API →
+   service_role), then redeploy.
 
-## Adding Clint Birchell (Track Source)
+## Adding someone
 
-1. Send Clint the app link: https://railroad-crossings-app.vercel.app
-2. He opens **Account**, enters **tracksourcellc@gmail.com**, picks
-   **Closure company (Track Source, railroad contractors)**, types
-   **Track Source** as the company, and taps **Send sign-in code**. He enters
-   the code from his email and taps **Sign in**. His account row is created as
-   pending.
-3. As admin, open **Account** on the app: Clint appears under
-   **Pending approvals** as *Closure company · Track Source*. Tap **Approve**.
-   He can now post and edit planned closures.
+1. Open **Account** on the app (as admin). Under **Add a user**, enter their
+   email, pick **Closure company** or **State or county agency**, type the
+   company name, and tap **Add user**.
+2. The person gets an invite email from Supabase, and their account is
+   approved right away. When they open the link (or sign in with a code from
+   the app) they can post closures.
 
-## Or approve him from the SQL editor
+A .gov or .us agency address is approved automatically on first sign-in too,
+so county and state staff can sign in on their own with no invite.
 
-After his first sign-in (his row exists then), run:
+## Seeing the app from their side
 
-```sql
-update public.accounts
-set status = 'approved',
-    account_type = 'contractor',
-    company = 'Track Source'
-where email = 'tracksourcellc@gmail.com';
-```
+Under **All accounts**, tap **View as** next to a person. You are signed in as
+them and see exactly what they see. A bar at the top of the screen shows
+"Viewing as <their email>" with **Switch back to my account** to return to
+your own login.
 
-(Leave `is_admin` off — he posts closures; he does not need to approve
-accounts.)
+## Notes
 
-## Note
-
-A .gov or .us agency address is approved automatically on first sign-in, so
-county and state staff need no approval step.
+- The admin check is enforced on the server: only a signed-in admin can add
+  users or view as someone.
+- If an email already has an account, adding it again is refused — use
+  **All accounts** to find them.
+- **Make this person an admin** lets someone else approve accounts and add
+  users too.
