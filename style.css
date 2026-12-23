@@ -1120,6 +1120,13 @@ body.map-modal-open {
 #accSendBtn, #accVerifyBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
 #accResendBtn, #accSignOutBtn { margin-top: 8px; width: 100%; padding: 9px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc; color: #334155; font-size: 14px; font-weight: 600; cursor: pointer; }
 #accMsg, #accCodeMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+#accAddForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#accAddForm input[type="email"], #accAddForm input[type="text"], #accAddForm select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+#accAddBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#accAddMsg, #accListMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+.acc-viewas-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 4500; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #b45309; color: #fff; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+.acc-viewas-bar[hidden] { display: none; }
+.acc-viewas-bar button { padding: 6px 10px; border: 0; border-radius: 6px; background: #fff; color: #9a3412; font-size: 12px; font-weight: 700; cursor: pointer; }
 .acc-status { font-size: 14px; color: #111; line-height: 1.45; margin: 4px 0 8px; }
 
 /* County / road-authority contact (planned closures) */

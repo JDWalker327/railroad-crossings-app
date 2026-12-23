@@ -66,6 +66,12 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
 height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <!-- End Google Tag Manager (noscript) -->
 
+  <!-- Admin: viewing the app as another account -->
+  <div id="accViewAsBar" class="acc-viewas-bar" hidden role="status">
+    <span>Viewing as <strong id="accViewAsEmail"></strong></span>
+    <button id="accViewAsBack" type="button">Switch back to my account</button>
+  </div>
+
     <h1>Railroad Crossings App</h1>
   <div id="rail1-tagline">A MJ Construction Application</div>
 
@@ -395,6 +401,26 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <h3>Pending approvals</h3>
         <div id="accPending"></div>
         <div id="accAdminMsg" aria-live="polite"></div>
+
+        <h3>Add a user</h3>
+        <form id="accAddForm">
+          <label for="accAddEmail">Email</label>
+          <input id="accAddEmail" type="email" autocomplete="off" inputmode="email" placeholder="name@company.com">
+          <label for="accAddType">Account type</label>
+          <select id="accAddType">
+            <option value="contractor">Closure company (Track Source, railroad contractors)</option>
+            <option value="agency">State or county agency (free)</option>
+          </select>
+          <label for="accAddCompany">Company or agency name (optional)</label>
+          <input id="accAddCompany" type="text" maxlength="80" placeholder="e.g. Track Source">
+          <label class="rbc-check"><input id="accAddAdmin" type="checkbox"> Make this person an admin</label>
+          <button id="accAddBtn" type="submit">Add user</button>
+          <div id="accAddMsg" aria-live="polite"></div>
+        </form>
+
+        <h3>All accounts</h3>
+        <div id="accList"></div>
+        <div id="accListMsg" aria-live="polite"></div>
       </div>
     </div>
   </div>

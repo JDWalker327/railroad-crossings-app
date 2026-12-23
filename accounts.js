@@ -16,6 +16,7 @@
   var TABLE = "accounts";
   var OTP_TYPES = ["email", "magiclink", "signup"];
   var PENDING_KEY = "rc_pending_signin";
+  var VIEW_KEY = "rc_view_as";
 
   var sb = null;
   try {
@@ -112,6 +113,26 @@
       var s = res && res.data ? res.data.session : null;
       return s && s.access_token ? s.access_token : null;
     }).catch(function () { return null; });
+  }
+
+  function apiPost(payload, bearer) {
+    return token().then(function (t) {
+      return fetch("/api/admin-users", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + (bearer || t || "")
+        },
+        body: JSON.stringify(payload)
+      }).then(function (res) {
+        return res.text().then(function (text) {
+          var data = null;
+          try { data = text ? JSON.parse(text) : null; } catch (e) {}
+          if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+          return data || {};
+        });
+      });
+    });
   }
 
   function canPost() {
@@ -214,6 +235,7 @@
   function signOut() {
     if (!sb) return Promise.resolve();
     return sb.auth.signOut().then(function () {
+      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
       state.session = null;
       state.account = null;
       notify();
@@ -298,6 +320,124 @@
     });
   }
 
+  // ── Admin: add a user, view the app as another account ──
+  function accountRow(a) {
+    var row = document.createElement("div");
+    row.className = "rbc-row";
+    var info = document.createElement("div");
+    info.className = "rbc-row-info";
+    var title = document.createElement("div");
+    title.className = "rbc-row-title";
+    title.textContent = a.email + (a.is_admin ? " (admin)" : "");
+    var meta = document.createElement("div");
+    meta.className = "rbc-row-meta";
+    meta.textContent = (a.account_type === "agency" ? "State / county agency" : "Closure company") +
+      (a.company ? " · " + a.company : "") + " · " + (a.status || "pending") +
+      (a.created_at ? " · " + fmtDate(a.created_at) : "");
+    info.appendChild(title);
+    info.appendChild(meta);
+    row.appendChild(info);
+    var actions = document.createElement("div");
+    actions.className = "rpc-row-actions";
+    actions.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
+    row.appendChild(actions);
+    return row;
+  }
+
+  function loadAccounts() {
+    var box = byId("accList");
+    if (!box) return Promise.resolve();
+    if (!state.account || !state.account.is_admin) return Promise.resolve();
+    return token().then(function (t) {
+      return rest(TABLE + "?select=*&order=created_at.desc", {}, t);
+    }).then(function (rows) {
+      box.innerHTML = "";
+      if (!rows || !rows.length) {
+        var p = document.createElement("p");
+        p.className = "rbc-empty";
+        p.textContent = "No accounts yet.";
+        box.appendChild(p);
+        return;
+      }
+      rows.forEach(function (x) { box.appendChild(accountRow(x)); });
+    }).catch(function (err) {
+      box.innerHTML = "";
+      var p = document.createElement("p");
+      p.className = "rbc-empty";
+      p.textContent = "Could not load accounts: " + err.message;
+      box.appendChild(p);
+    });
+  }
+
+  function addUser(email, type, company, makeAdmin) {
+    return apiPost({
+      action: "add",
+      email: email,
+      account_type: type,
+      company: company,
+      is_admin: !!makeAdmin,
+      origin: window.location.origin
+    }).then(function (res) {
+      loadPending();
+      loadAccounts();
+      return res;
+    });
+  }
+
+  function viewAsSaved() {
+    try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch (e) { return null; }
+  }
+
+  function renderViewAsBar() {
+    var bar = byId("accViewAsBar");
+    var emailEl = byId("accViewAsEmail");
+    if (!bar) return;
+    var saved = viewAsSaved();
+    var current = state.session && state.session.user ? String(state.session.user.email || "").toLowerCase() : "";
+    var showing = !!(saved && saved.email && current && current !== String(saved.email).toLowerCase());
+    bar.hidden = !showing;
+    if (showing && emailEl) emailEl.textContent = current;
+  }
+
+  function loginAs(email) {
+    var own = null;
+    return sb.auth.getSession().then(function (res) {
+      var s = res && res.data ? res.data.session : null;
+      if (!s) throw new Error("Sign in as an admin first.");
+      own = s;
+      return apiPost({ action: "login-as", email: email }, s.access_token);
+    }).then(function (data) {
+      if (!data.token_hash) throw new Error("No sign-in token returned.");
+      try {
+        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ session: own, email: (own.user && own.user.email) || "" }));
+      } catch (e) {}
+      return sb.auth.verifyOtp({ token_hash: data.token_hash, type: "magiclink" });
+    }).then(function (res) {
+      if (res.error) throw res.error;
+      setMsg("accListMsg", "Now viewing the app as " + email + ".");
+      close();
+      renderViewAsBar();
+    }).catch(function (err) {
+      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+      setMsg("accListMsg", "Could not view as " + email + ": " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function switchBack() {
+    var saved = viewAsSaved();
+    if (!saved || !saved.session) {
+      setMsg("accListMsg", "Sign in again with your own email to get back to your account.");
+      return Promise.resolve();
+    }
+    return sb.auth.setSession(saved.session).then(function (res) {
+      if (res.error) throw res.error;
+      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+      renderViewAsBar();
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not switch back: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
   // ── Rendering ──
   function renderSignedOut() {
     var codeForm = byId("accCodeForm");
@@ -330,6 +470,7 @@
       if (btn) btn.textContent = "Account";
       if (bar) bar.textContent = "";
       renderSignedOut();
+      renderViewAsBar();
       if (linkError) {
         setMsg("accMsg", "That sign-in link didn't work (" + linkError + "). Enter the 6-digit code from the email instead, or send a new code.");
       }
@@ -362,8 +503,9 @@
 
     if (admin) {
       admin.hidden = !(acct && acct.is_admin);
-      if (acct && acct.is_admin) loadPending();
+      if (acct && acct.is_admin) { loadPending(); loadAccounts(); }
     }
+    renderViewAsBar();
   }
 
   function open() {
@@ -449,6 +591,36 @@
         setMsg("accMsg", "");
       });
     });
+
+    var addForm = byId("accAddForm");
+    if (addForm) addForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var emailEl = byId("accAddEmail");
+      var typeEl = byId("accAddType");
+      var companyEl = byId("accAddCompany");
+      var adminEl = byId("accAddAdmin");
+      var email = emailEl ? emailEl.value.trim() : "";
+      var type = typeEl ? typeEl.value : "contractor";
+      var company = companyEl ? companyEl.value.trim() : "";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setMsg("accAddMsg", "Enter a valid email address.");
+        return;
+      }
+      setMsg("accAddMsg", "Adding " + email + "…");
+      addUser(email, type, company, adminEl && adminEl.checked).then(function (res) {
+        setMsg("accAddMsg", res && res.invited
+          ? "Added " + email + " as approved. An invite email is on its way."
+          : "Added " + email + " as approved.");
+        if (emailEl) emailEl.value = "";
+        if (companyEl) companyEl.value = "";
+        if (adminEl) adminEl.checked = false;
+      }).catch(function (err) {
+        setMsg("accAddMsg", "Could not add: " + (err && err.message ? err.message : String(err)));
+      });
+    });
+
+    var backBtn = byId("accViewAsBack");
+    if (backBtn) backBtn.addEventListener("click", switchBack);
   }
 
   function start() {
