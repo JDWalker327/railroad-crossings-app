@@ -32,6 +32,7 @@
   var groupFilter = "";
   var listeners = [];
   var pending = null;
+  var pwSignInPending = false;
   var linkError = readLinkError();
 
   function byId(id) {
@@ -187,8 +188,6 @@
         notify();
         return null;
       }
-      var userMeta = session.user.user_metadata || {};
-      state.needsPassword = !userMeta.pw_set && !viewAsSaved();
       var uid = session.user.id;
       var access = session.access_token;
       return rest(TABLE + "?select=*&id=eq." + encodeURIComponent(uid), {}, access)
@@ -242,7 +241,9 @@
 
   function signIn(email, password) {
     if (!sb) return Promise.reject(new Error("Accounts are unavailable right now."));
+    pwSignInPending = true;
     return sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
+      pwSignInPending = false;
       if (res.error) throw res.error;
       state.needsPassword = false;
       state.setupOpen = false;
@@ -265,7 +266,7 @@
   function signOut() {
     if (!sb) return Promise.resolve();
     return sb.auth.signOut().then(function () {
-      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+      clearViewAs();
       state.session = null;
       state.account = null;
       state.needsPassword = false;
@@ -516,8 +517,16 @@
     });
   }
 
+  function clearViewAs() {
+    try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+    try { localStorage.removeItem(VIEW_KEY); } catch (e) {}
+  }
+
   function viewAsSaved() {
-    try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) || "null"); } catch (e) { return null; }
+    try {
+      var s = localStorage.getItem(VIEW_KEY) || sessionStorage.getItem(VIEW_KEY);
+      return s ? JSON.parse(s) : null;
+    } catch (e) { return null; }
   }
 
   function renderViewAsBar() {
@@ -540,9 +549,10 @@
       return apiPost({ action: "login-as", email: email }, s.access_token);
     }).then(function (data) {
       if (!data.token_hash) throw new Error("No sign-in token returned.");
-      try {
-        sessionStorage.setItem(VIEW_KEY, JSON.stringify({ session: own, email: (own.user && own.user.email) || "" }));
-      } catch (e) {}
+      var savedView = JSON.stringify({ session: own, email: (own.user && own.user.email) || "" });
+      try { localStorage.setItem(VIEW_KEY, savedView); } catch (e) {
+        try { sessionStorage.setItem(VIEW_KEY, savedView); } catch (e2) {}
+      }
       return sb.auth.verifyOtp({ token_hash: data.token_hash, type: "magiclink" });
     }).then(function (res) {
       if (res.error) throw res.error;
@@ -550,7 +560,7 @@
       close();
       renderViewAsBar();
     }).catch(function (err) {
-      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
+      clearViewAs();
       setMsg("accListMsg", "Could not view as " + email + ": " + (err && err.message ? err.message : String(err)));
     });
   }
@@ -561,11 +571,13 @@
       setMsg("accListMsg", "Sign in again with your own email to get back to your account.");
       return Promise.resolve();
     }
+    clearViewAs();
     return sb.auth.setSession(saved.session).then(function (res) {
       if (res.error) throw res.error;
-      try { sessionStorage.removeItem(VIEW_KEY); } catch (e) {}
       renderViewAsBar();
+      return loadAccount();
     }).catch(function (err) {
+      try { localStorage.setItem(VIEW_KEY, JSON.stringify(saved)); } catch (e) {}
       setMsg("accListMsg", "Could not switch back: " + (err && err.message ? err.message : String(err)));
     });
   }
@@ -798,6 +810,14 @@
       });
     });
 
+    var setPwOut = byId("accSetPwSignOut");
+    if (setPwOut) setPwOut.addEventListener("click", function () {
+      signOut().then(function () {
+        setMsg("accSetPwMsg", "");
+        setMsg("accMsg", "");
+      });
+    });
+
     var outBtn = byId("accSignOutBtn");
     if (outBtn) outBtn.addEventListener("click", function () {
       signOut().then(function () {
@@ -863,9 +883,17 @@
       open();
     }
     if (sb) {
-      sb.auth.onAuthStateChange(function () {
+      sb.auth.onAuthStateChange(function (event) {
+        var fresh = event === "SIGNED_IN" && !pwSignInPending && !viewAsSaved() && !state.session;
+        pwSignInPending = false;
         setTimeout(function () {
-          loadAccount().then(function () { if (state.needsPassword) open(); });
+          loadAccount().then(function () {
+            if (fresh && state.session && state.session.user) {
+              var meta = state.session.user.user_metadata || {};
+              if (!meta.pw_set) state.needsPassword = true;
+            }
+            if (state.needsPassword) open();
+          });
         }, 0);
       });
     }
