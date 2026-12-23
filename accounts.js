@@ -32,6 +32,7 @@
   var subList = [];
   var subCompanies = {};
   var subError = "";
+  var subSources = null;
   var groupFilter = "";
   var listeners = [];
   var pending = null;
@@ -498,6 +499,20 @@
     });
   }
 
+  function subSummary() {
+    if (subError) return "Subscriber list could not load: " + subError;
+    if (!subSources) return "";
+    var parts = [];
+    parts.push(allAccounts.length + (allAccounts.length === 1 ? " account" : " accounts"));
+    parts.push(subList.length + (subList.length === 1 ? " subscriber" : " subscribers"));
+    var s = subSources.stripe || {};
+    if (s.error) parts.push("Stripe: " + s.error);
+    var r = subSources.revenuecat || {};
+    if (!r.configured) parts.push("RevenueCat subscriber list not set up yet");
+    else if (r.error) parts.push("RevenueCat: " + r.error);
+    return parts.join(" \u00b7 ");
+  }
+
   function fillCompanyControls() {
     var names = {};
     allAccounts.forEach(function (a) { if (a.company) names[a.company] = true; });
@@ -653,10 +668,11 @@
         if (r && r.email) subCompanies[String(r.email).toLowerCase()] = r.company || "";
       });
       subList = out[2] && Array.isArray(out[2].subscribers) ? out[2].subscribers : [];
+      subSources = out[2] && out[2].sources ? out[2].sources : null;
       fillGroupControls(allAccounts);
       fillCompanyControls();
       renderAccounts();
-      if (subError) setMsg("accListMsg", "Subscriber list: " + subError);
+      setMsg("accSubSummary", subSummary());
     }).catch(function (err) {
       box.innerHTML = "";
       var p = document.createElement("p");

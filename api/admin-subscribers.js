@@ -1,9 +1,14 @@
 // POST /api/admin-subscribers
 //
 // Admin-only: lists the people who currently have a paid subscription, from
-// both billing sources (Stripe subscriptions, plus RevenueCat for accounts
-// and known subscribers that did not match a Stripe subscription). The
-// Account screen merges this with the signed-up accounts into one list.
+// every billing source the app uses:
+//   - Stripe subscriptions (the app's own Checkout)
+//   - RevenueCat (hosted web paywall, Play Billing, App Store) when
+//     REVENUECAT_PROJECT_ID and a v2 secret key are set in Vercel
+//   - the subscribers table, filled in whenever /api/check-subscription
+//     confirms an active subscription
+//   - a RevenueCat v1 lookup for accounts / known subscribers that did not
+//     show up above
 // Needs SUPABASE_SERVICE_ROLE_KEY (same as /api/admin-users).
 "use strict";
 
@@ -13,9 +18,11 @@ const { revenueCatStatus } = require("./_entitlement");
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hbesqtcjkcjmzowhgowe.supabase.co";
 const ANON_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_Q0n-culzSKm8afh8tArpXw_WwQZIY0Y";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const RC_ORIGIN = "https://api.revenuecat.com";
 
 // Subscription statuses that still mean the person is subscribed.
 const LISTED_STATUSES = { active: 3, trialing: 2, past_due: 1 };
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 async function svcGet(path) {
   const res = await fetch(SUPABASE_URL + path, {
@@ -55,7 +62,8 @@ async function stripeSubscribers() {
       const rank = LISTED_STATUSES[sub.status];
       if (!rank) continue;
       const customer = sub.customer && typeof sub.customer === "object" ? sub.customer : null;
-      const email = String((customer && customer.email) || (sub.metadata && sub.metadata.email) || "").trim().toLowerCase();
+      const meta = sub.metadata || {};
+      const email = String((customer && customer.email) || meta.email || meta.app_user_id || "").trim().toLowerCase();
       if (!email) continue;
       const prev = out.get(email);
       if (!prev || rank > LISTED_STATUSES[prev]) out.set(email, sub.status);
@@ -64,6 +72,47 @@ async function stripeSubscribers() {
     startingAfter = data[data.length - 1].id;
   }
   return out;
+}
+
+async function rcGet(url, key) {
+  const res = await fetch(url, { headers: { Authorization: "Bearer " + key, Accept: "application/json" } });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) {}
+  if (!res.ok) throw new Error((data && data.message) || ("HTTP " + res.status));
+  return data;
+}
+
+async function revenueCatSubscribers() {
+  const projectId = String(process.env.REVENUECAT_PROJECT_ID || "").trim();
+  const key = String(process.env.REVENUECAT_V2_SECRET_API_KEY || process.env.REVENUECAT_SECRET_API_KEY || "").trim();
+  if (!projectId || !key) return { configured: false, emails: new Map() };
+  const out = new Map();
+  const base = RC_ORIGIN + "/v2/projects/" + encodeURIComponent(projectId);
+  const abs = function (p) { return String(p).startsWith("http") ? p : RC_ORIGIN + (String(p).startsWith("/v2/") ? "" : "/v2") + p; };
+  let next = base + "/customers?limit=100";
+  for (let page = 0; page < 20 && next; page++) {
+    const data = await rcGet(next, key);
+    for (const cust of (data && data.items) || []) {
+      const id = String(cust && cust.id ? cust.id : "");
+      if (!id) continue;
+      let email = EMAIL_PATTERN.test(id) ? id.toLowerCase() : "";
+      const subs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/subscriptions?limit=20", key).catch(function () { return null; });
+      const active = subs && (subs.items || []).find(function (s) {
+        return s && (s.gives_access === true || LISTED_STATUSES[s.status]);
+      });
+      if (!active) continue;
+      if (!email) {
+        const attrs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/attributes?limit=50", key).catch(function () { return null; });
+        const hit = ((attrs && attrs.items) || []).find(function (a) { return a && /email/i.test(String(a.key || a.name || "")) && a.value; });
+        if (hit) email = String(hit.value).trim().toLowerCase();
+      }
+      if (!email) continue;
+      out.set(email, active.status || "active");
+    }
+    next = data && data.next_page ? abs(data.next_page) : "";
+  }
+  return { configured: true, emails: out };
 }
 
 module.exports = async function handler(req, res) {
@@ -78,16 +127,52 @@ module.exports = async function handler(req, res) {
     if (!(await isAdmin(req, res))) return;
 
     const subscribers = new Map(); // email -> { status, source }
-    let stripeError = null;
+    const sources = {
+      stripe: { ok: true, count: 0, error: null },
+      revenuecat: { configured: false, ok: true, count: 0, error: null },
+      registry: { ok: true, count: 0, error: null }
+    };
+
     try {
       const stripeMap = await stripeSubscribers();
       stripeMap.forEach(function (status, email) { subscribers.set(email, { status: status, source: "stripe" }); });
+      sources.stripe.count = stripeMap.size;
     } catch (error) {
-      stripeError = error && error.message ? error.message : String(error);
+      sources.stripe.ok = false;
+      sources.stripe.error = error && error.message ? error.message : String(error);
     }
 
-    // RevenueCat: only checked for emails we already know (accounts and
-    // subscribers assigned a company before), so the list stays small.
+    try {
+      const rc = await revenueCatSubscribers();
+      sources.revenuecat.configured = rc.configured;
+      rc.emails.forEach(function (status, email) {
+        if (!subscribers.has(email)) subscribers.set(email, { status: status, source: "revenuecat" });
+      });
+      sources.revenuecat.count = rc.emails.size;
+    } catch (error) {
+      sources.revenuecat.configured = true;
+      sources.revenuecat.ok = false;
+      sources.revenuecat.error = error && error.message ? error.message : String(error);
+    }
+
+    // Registry: emails recorded by /api/check-subscription when it confirmed
+    // an active subscription.
+    try {
+      const regRes = await svcGet("/rest/v1/subscribers?select=email,status,source");
+      if (regRes.ok && Array.isArray(regRes.data)) {
+        regRes.data.forEach(function (r) {
+          if (!r || !r.email) return;
+          const e = String(r.email).toLowerCase();
+          if (!subscribers.has(e)) subscribers.set(e, { status: r.status || "active", source: r.source || "check" });
+        });
+        sources.registry.count = regRes.data.length;
+      }
+    } catch (e) {
+      sources.registry.ok = false;
+    }
+
+    // RevenueCat v1 lookup for emails we already know (accounts and
+    // subscribers given a company before) that did not show up above.
     const known = new Set();
     const accRes = await svcGet("/rest/v1/accounts?select=email");
     (Array.isArray(accRes.data) ? accRes.data : []).forEach(function (r) {
@@ -110,7 +195,7 @@ module.exports = async function handler(req, res) {
       .map(function (e) { return { email: e[0], status: e[1].status, source: e[1].source }; })
       .sort(function (a, b) { return a.email.localeCompare(b.email); });
 
-    return res.status(200).json({ subscribers: list, stripeError: stripeError });
+    return res.status(200).json({ subscribers: list, sources: sources });
   } catch (err) {
     return res.status(500).json({ error: "Server error: " + (err && err.message ? err.message : String(err)) });
   }
