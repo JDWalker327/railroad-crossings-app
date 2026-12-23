@@ -68,8 +68,10 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
   <!-- Admin: viewing the app as another account -->
   <div id="accViewAsBar" class="acc-viewas-bar" hidden role="status">
-    <span>Viewing as <strong id="accViewAsEmail"></strong></span>
+    <span id="accViewAsWho">Viewing as <strong id="accViewAsEmail"></strong></span>
+    <span id="accViewAsMsg"></span>
     <button id="accViewAsBack" type="button">Switch back to my account</button>
+    <button id="accViewAsSignOut" type="button">Sign out</button>
   </div>
 
   <!-- Closure alerts: closures someone picked you to be alerted about -->

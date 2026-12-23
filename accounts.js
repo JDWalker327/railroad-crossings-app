@@ -33,6 +33,7 @@
   var listeners = [];
   var pending = null;
   var pwSignInPending = false;
+  var viewAsMsg = "";
   var linkError = readLinkError();
 
   function byId(id) {
@@ -245,6 +246,10 @@
     return sb.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
       pwSignInPending = false;
       if (res.error) throw res.error;
+      var signedEmail = String((res.data && res.data.user && res.data.user.email) || email || "").toLowerCase();
+      var backup = viewAsSaved();
+      if (backup && String(backup.email || "").toLowerCase() === signedEmail) clearViewAs();
+      showViewAsMsg("");
       state.needsPassword = false;
       state.setupOpen = false;
       return loadAccount();
@@ -263,16 +268,29 @@
     });
   }
 
+  function clearLocalAuth() {
+    try {
+      for (var i = localStorage.length - 1; i >= 0; i--) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf("sb-") === 0 && k.indexOf("-auth-token") >= 0) localStorage.removeItem(k);
+      }
+    } catch (e) {}
+  }
+
   function signOut() {
-    if (!sb) return Promise.resolve();
-    return sb.auth.signOut().then(function () {
+    if (!sb) { window.location.reload(); return Promise.resolve(); }
+    var done = function () {
       clearViewAs();
+      clearLocalAuth();
+      savePending(null);
       state.session = null;
       state.account = null;
       state.needsPassword = false;
       state.setupOpen = false;
       notify();
-    });
+      window.location.reload();
+    };
+    return sb.auth.signOut().then(done, done);
   }
 
   // ── Admin: pending approvals ──
@@ -529,23 +547,40 @@
     } catch (e) { return null; }
   }
 
+  function showViewAsMsg(text) {
+    viewAsMsg = text || "";
+    renderViewAsBar();
+  }
+
   function renderViewAsBar() {
     var bar = byId("accViewAsBar");
+    var who = byId("accViewAsWho");
     var emailEl = byId("accViewAsEmail");
+    var msgEl = byId("accViewAsMsg");
+    var backBtn = byId("accViewAsBack");
+    var outBtn = byId("accViewAsSignOut");
     if (!bar) return;
     var saved = viewAsSaved();
     var current = state.session && state.session.user ? String(state.session.user.email || "").toLowerCase() : "";
+    var signed = !!current;
     var showing = !!(saved && saved.email && current && current !== String(saved.email).toLowerCase());
-    bar.hidden = !showing;
-    if (showing && emailEl) emailEl.textContent = current;
+    bar.hidden = !(showing || (viewAsMsg && signed));
+    if (who) who.hidden = !showing;
+    if (emailEl) emailEl.textContent = showing ? current : "";
+    if (msgEl) msgEl.textContent = viewAsMsg;
+    if (backBtn) backBtn.hidden = !showing;
+    if (outBtn) outBtn.hidden = !signed;
   }
 
   function loginAs(email) {
     var own = null;
+    var existing = viewAsSaved();
     return sb.auth.getSession().then(function (res) {
       var s = res && res.data ? res.data.session : null;
       if (!s) throw new Error("Sign in as an admin first.");
-      own = s;
+      // Keep the original admin session as the way back. Never overwrite it
+      // with a session that is already a view-as session.
+      own = existing && existing.session ? existing.session : s;
       return apiPost({ action: "login-as", email: email }, s.access_token);
     }).then(function (data) {
       if (!data.token_hash) throw new Error("No sign-in token returned.");
@@ -556,11 +591,12 @@
       return sb.auth.verifyOtp({ token_hash: data.token_hash, type: "magiclink" });
     }).then(function (res) {
       if (res.error) throw res.error;
+      showViewAsMsg("");
       setMsg("accListMsg", "Now viewing the app as " + email + ".");
       close();
       renderViewAsBar();
     }).catch(function (err) {
-      clearViewAs();
+      if (!existing) clearViewAs();
       setMsg("accListMsg", "Could not view as " + email + ": " + (err && err.message ? err.message : String(err)));
     });
   }
@@ -568,17 +604,33 @@
   function switchBack() {
     var saved = viewAsSaved();
     if (!saved || !saved.session) {
-      setMsg("accListMsg", "Sign in again with your own email to get back to your account.");
+      showViewAsMsg("Your saved admin sign-in is gone. Tap Sign out, then sign in with your own email.");
       return Promise.resolve();
     }
+    var refreshToken = saved.session.refresh_token;
     clearViewAs();
-    return sb.auth.setSession(saved.session).then(function (res) {
-      if (res.error) throw res.error;
+    showViewAsMsg("");
+    var attempt = sb.auth.setSession(saved.session).then(function (res) {
+      if (res && res.error) throw res.error;
+      if (res && res.data && res.data.session) return res.data.session;
+      throw new Error("Session expired");
+    });
+    if (refreshToken) {
+      attempt = attempt.catch(function () {
+        // The saved access token may be hours old: refresh it with the saved
+        // refresh token instead of giving up.
+        return sb.auth.refreshSession({ refresh_token: refreshToken }).then(function (res) {
+          if (res && res.error) throw res.error;
+          if (res && res.data && res.data.session) return res.data.session;
+          throw new Error("Session expired");
+        });
+      });
+    }
+    return attempt.then(function () {
       renderViewAsBar();
       return loadAccount();
-    }).catch(function (err) {
-      try { localStorage.setItem(VIEW_KEY, JSON.stringify(saved)); } catch (e) {}
-      setMsg("accListMsg", "Could not switch back: " + (err && err.message ? err.message : String(err)));
+    }).catch(function () {
+      showViewAsMsg("Your saved admin sign-in has expired. Tap Sign out, then sign in with your own email and password.");
     });
   }
 
@@ -868,6 +920,8 @@
 
     var backBtn = byId("accViewAsBack");
     if (backBtn) backBtn.addEventListener("click", switchBack);
+    var barOut = byId("accViewAsSignOut");
+    if (barOut) barOut.addEventListener("click", function () { signOut(); });
   }
 
   function start() {
