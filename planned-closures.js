@@ -24,6 +24,7 @@
   var roadTypeAuto = true;
   var currentNotice = { text: "", subject: "" };
   var near = { items: [], loading: false };
+  var notifyTargets = null;
 
   function normalizeDot(v) {
     return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -74,7 +75,7 @@
     var ok = canPost();
     form.hidden = !ok;
     gate.hidden = ok;
-    if (ok) return;
+    if (ok) { loadNotifyTargets(); return; }
     var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
     var msg;
     if (!cur || !cur.session) {
@@ -91,6 +92,50 @@
       if (btn) btn.textContent = "Account";
     }
     if (text) text.textContent = msg;
+  }
+
+  // ── Alert targets (who gets flagged when you post) ──
+  function targetLabel(t) {
+    var kind = t.account_type === "agency" ? "Agency" : t.account_type === "office" ? "Railroad office" : t.account_type === "supervisor" ? "Rail supervisor" : "Closure company";
+    return t.email + " · " + kind + (t.is_admin ? " (admin)" : "");
+  }
+  function loadNotifyTargets() {
+    var box = document.getElementById("pcNotifyList");
+    if (!box || notifyTargets) return;
+    api("rpc/notify_targets", "POST", {}).then(function (rows) {
+      notifyTargets = Array.isArray(rows) ? rows : [];
+      renderNotifyList();
+    }).catch(function () {
+      box.textContent = "Could not load the people list. Run the supervisors and alerts migration in Supabase.";
+    });
+  }
+  function renderNotifyList() {
+    var box = document.getElementById("pcNotifyList");
+    if (!box) return;
+    box.innerHTML = "";
+    var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
+    var me = cur && cur.account ? cur.account.id : "";
+    var list = (notifyTargets || []).filter(function (t) { return t.id !== me; });
+    if (!list.length) {
+      var p = document.createElement("p");
+      p.className = "rpc-hint";
+      p.textContent = "No one else has an account yet. Add people under Account → Add a user.";
+      box.appendChild(p);
+      return;
+    }
+    list.forEach(function (t) {
+      var label = document.createElement("label");
+      label.className = "rpc-notify-item";
+      var cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = t.id;
+      cb.className = "pcNotifyWho";
+      var span = document.createElement("span");
+      span.textContent = targetLabel(t);
+      label.appendChild(cb);
+      label.appendChild(span);
+      box.appendChild(label);
+    });
   }
 
   // ── Formatting ──
@@ -772,9 +817,15 @@
     e.preventDefault();
     var msg = document.getElementById("pcFormMsg");
     if (!canPost()) {
-      if (msg) msg.textContent = "Only approved closure companies and state or county agencies can post closures.";
+      if (msg) msg.textContent = "Only approved closure companies, state or county agencies and railroad supervisors can post closures.";
       renderPostGate();
       return;
+    }
+    var notifyIds = [];
+    var notifyBox = document.getElementById("pcNotifyList");
+    if (notifyBox) {
+      var checked = notifyBox.querySelectorAll("input.pcNotifyWho:checked");
+      for (var ni = 0; ni < checked.length; ni++) notifyIds.push(checked[ni].value);
     }
     var dotEl = document.getElementById("pcDot");
     var dot = normalizeDot(dotEl ? dotEl.value : "");
@@ -823,10 +874,15 @@
       };
       return api(TABLE + "?select=*", "POST", [row], "return=representation").then(function (rows) {
         var saved = rows && rows[0] ? rows[0] : null;
+        var alerting = saved && notifyIds.length
+          ? api("closure_alerts", "POST", notifyIds.map(function (id) { return { closure_id: saved.id, account_id: id }; }), "return=minimal,resolution=ignore-duplicates").catch(function () { return null; })
+          : Promise.resolve(null);
         resetForm();
-        if (msg) msg.textContent = "Closure posted. It now shows on the map for everyone.";
+        if (msg) msg.textContent = notifyIds.length
+          ? "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " alerted."
+          : "Closure posted. It now shows on the map for everyone.";
         if (saved) showNotice(closureNotice(saved), closureSubject(saved), "Closure notice");
-        return loadClosures();
+        return alerting.then(loadClosures);
       });
     }).catch(function (err) {
       var m = err && err.message ? err.message : String(err);
@@ -1198,7 +1254,7 @@
       if (window.RCAccounts && window.RCAccounts.open) window.RCAccounts.open();
     });
     if (window.RCAccounts && window.RCAccounts.onChange) {
-      window.RCAccounts.onChange(function () { renderPostGate(); renderList(); });
+      window.RCAccounts.onChange(function () { notifyTargets = null; renderPostGate(); renderList(); });
     }
     renderPostGate();
   }
