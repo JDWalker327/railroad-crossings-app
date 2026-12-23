@@ -29,6 +29,9 @@
 
   var state = { session: null, account: null, loading: true, needsPassword: false, setupOpen: false };
   var allAccounts = [];
+  var subList = [];
+  var subCompanies = {};
+  var subError = "";
   var groupFilter = "";
   var listeners = [];
   var pending = null;
@@ -122,8 +125,12 @@
   }
 
   function apiPost(payload, bearer) {
+    return apiPostTo("/api/admin-users", payload, bearer);
+  }
+
+  function apiPostTo(path, payload, bearer) {
     return token().then(function (t) {
-      return fetch("/api/admin-users", {
+      return fetch(path, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -411,6 +418,7 @@
     var bits = [];
     if (!a.is_admin) bits.push(typeLabel(a.account_type));
     if (a.company) bits.push(a.company);
+    if (subscribedStatus(a.email)) bits.push("subscribed");
     if (a.company_lead) bits.push("company lead");
     bits.push(a.status || "pending");
     if (a.created_at) bits.push(fmtDate(a.created_at));
@@ -420,6 +428,20 @@
     row.appendChild(info);
     var controls = document.createElement("div");
     controls.className = "acc-row-actions";
+    var companyInput = document.createElement("input");
+    companyInput.type = "text";
+    companyInput.className = "acc-group-input";
+    companyInput.setAttribute("list", "accCompanyNames");
+    companyInput.setAttribute("aria-label", "Company for " + a.email);
+    companyInput.placeholder = "Company";
+    companyInput.maxLength = 80;
+    companyInput.value = a.company || "";
+    companyInput.addEventListener("change", function () {
+      var v = companyInput.value.trim();
+      if (v === (a.company || "")) return;
+      setCompany(a, v);
+    });
+    controls.appendChild(companyInput);
     var groupInput = document.createElement("input");
     groupInput.type = "text";
     groupInput.className = "acc-group-input";
@@ -441,6 +463,89 @@
     return row;
   }
 
+
+  function setCompany(a, value) {
+    var c = String(value || "").trim().slice(0, 80) || null;
+    return token().then(function (t) {
+      return rest(TABLE + "?id=eq." + encodeURIComponent(a.id), {
+        method: "PATCH", prefer: "return=representation",
+        body: { company: c, updated_at: new Date().toISOString() }
+      }, t);
+    }).then(function () {
+      a.company = c || "";
+      fillCompanyControls();
+      renderAccounts();
+      setMsg("accListMsg", c ? a.email + " is now at " + c + "." : a.email + " no longer has a company.");
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not set company: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function setSubscriberCompany(email, value) {
+    var c = String(value || "").trim().slice(0, 80) || null;
+    return token().then(function (t) {
+      return rest("subscriber_companies", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: { email: email, company: c, updated_at: new Date().toISOString() }
+      }, t);
+    }).then(function () {
+      subCompanies[email] = c || "";
+      fillCompanyControls();
+      renderAccounts();
+      setMsg("accListMsg", c ? email + " is now at " + c + "." : email + " no longer has a company.");
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not set company: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function fillCompanyControls() {
+    var names = {};
+    allAccounts.forEach(function (a) { if (a.company) names[a.company] = true; });
+    Object.keys(subCompanies).forEach(function (e) { if (subCompanies[e]) names[subCompanies[e]] = true; });
+    var dl = byId("accCompanyNames");
+    if (!dl) return;
+    dl.innerHTML = "";
+    Object.keys(names).sort().forEach(function (c) {
+      var o = document.createElement("option");
+      o.value = c;
+      dl.appendChild(o);
+    });
+  }
+
+  function subscriberRow(s) {
+    var email = String(s.email || "").toLowerCase();
+    var row = document.createElement("div");
+    row.className = "acc-row";
+    var info = document.createElement("div");
+    info.className = "rbc-row-info";
+    var title = document.createElement("div");
+    title.className = "rbc-row-title";
+    title.textContent = email;
+    var meta = document.createElement("div");
+    meta.className = "rbc-row-meta";
+    meta.textContent = "subscribed (" + (s.status || "active") + ") \u00b7 no account yet";
+    info.appendChild(title);
+    info.appendChild(meta);
+    row.appendChild(info);
+    var controls = document.createElement("div");
+    controls.className = "acc-row-actions";
+    var companyInput = document.createElement("input");
+    companyInput.type = "text";
+    companyInput.className = "acc-group-input";
+    companyInput.setAttribute("list", "accCompanyNames");
+    companyInput.setAttribute("aria-label", "Company for " + email);
+    companyInput.placeholder = "Company";
+    companyInput.maxLength = 80;
+    companyInput.value = subCompanies[email] || "";
+    companyInput.addEventListener("change", function () {
+      var v = companyInput.value.trim();
+      if (v === (subCompanies[email] || "")) return;
+      setSubscriberCompany(email, v);
+    });
+    controls.appendChild(companyInput);
+    row.appendChild(controls);
+    return row;
+  }
 
   function setGroup(a, value) {
     var g = String(value || "").trim().slice(0, 60) || null;
@@ -494,42 +599,64 @@
     groupFilter = sel.value;
   }
 
+  function subscribedStatus(email) {
+    var e = String(email || "").toLowerCase();
+    for (var i = 0; i < subList.length; i++) {
+      if (String(subList[i].email || "").toLowerCase() === e) return subList[i].status || "active";
+    }
+    return "";
+  }
+
   function renderAccounts() {
     var box = byId("accList");
     if (!box) return;
     box.innerHTML = "";
-    if (!allAccounts.length) {
-      var p = document.createElement("p");
-      p.className = "rbc-empty";
-      p.textContent = "No accounts yet.";
-      box.appendChild(p);
-      return;
-    }
     var rows = allAccounts.filter(function (a) {
       if (!groupFilter) return true;
       if (groupFilter === "__none") return !a.group_name;
       return a.group_name === groupFilter;
     });
-    if (!rows.length) {
-      var p2 = document.createElement("p");
-      p2.className = "rbc-empty";
-      p2.textContent = "No accounts in this group.";
-      box.appendChild(p2);
+    var have = {};
+    allAccounts.forEach(function (a) { if (a.email) have[String(a.email).toLowerCase()] = true; });
+    var extras = groupFilter ? [] : subList.filter(function (s) {
+      return s && s.email && !have[String(s.email).toLowerCase()];
+    });
+    if (!rows.length && !extras.length) {
+      var p = document.createElement("p");
+      p.className = "rbc-empty";
+      p.textContent = groupFilter ? "No accounts in this group." : "No accounts or subscribers yet.";
+      box.appendChild(p);
       return;
     }
     rows.forEach(function (x) { box.appendChild(accountRow(x)); });
+    extras.forEach(function (s) { box.appendChild(subscriberRow(s)); });
   }
 
   function loadAccounts() {
     var box = byId("accList");
     if (!box) return Promise.resolve();
     if (!state.account || !state.account.is_admin) return Promise.resolve();
+    subError = "";
     return token().then(function (t) {
-      return rest(TABLE + "?select=*&order=created_at.desc", {}, t);
-    }).then(function (rows) {
-      allAccounts = Array.isArray(rows) ? rows : [];
+      return Promise.all([
+        rest(TABLE + "?select=*&order=created_at.desc", {}, t),
+        rest("subscriber_companies?select=email,company", {}, t).catch(function () { return []; }),
+        apiPostTo("/api/admin-subscribers", {}, t).catch(function (err) {
+          subError = err && err.message ? err.message : String(err);
+          return null;
+        })
+      ]);
+    }).then(function (out) {
+      allAccounts = Array.isArray(out[0]) ? out[0] : [];
+      subCompanies = {};
+      (Array.isArray(out[1]) ? out[1] : []).forEach(function (r) {
+        if (r && r.email) subCompanies[String(r.email).toLowerCase()] = r.company || "";
+      });
+      subList = out[2] && Array.isArray(out[2].subscribers) ? out[2].subscribers : [];
       fillGroupControls(allAccounts);
+      fillCompanyControls();
       renderAccounts();
+      if (subError) setMsg("accListMsg", "Subscriber list: " + subError);
     }).catch(function (err) {
       box.innerHTML = "";
       var p = document.createElement("p");
