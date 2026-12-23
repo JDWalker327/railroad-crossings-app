@@ -97,7 +97,7 @@
   // ── Alert targets (who gets flagged when you post) ──
   function targetLabel(t) {
     var kind = t.account_type === "agency" ? "Agency" : t.account_type === "office" ? "Railroad office" : t.account_type === "supervisor" ? "Rail supervisor" : "Closure company";
-    return t.email + " · " + kind + (t.is_admin ? " (admin)" : "");
+    return t.email + " · " + kind + (t.is_admin ? " (admin)" : "") + (t.group_name ? " \u00b7 " + t.group_name : "");
   }
   function loadNotifyTargets() {
     var box = document.getElementById("pcNotifyList");
@@ -123,6 +123,32 @@
       box.appendChild(p);
       return;
     }
+    var groups = [];
+    list.forEach(function (t) { if (t.group_name && groups.indexOf(t.group_name) < 0) groups.push(t.group_name); });
+    if (groups.length) {
+      var chips = document.createElement("div");
+      chips.className = "rpc-notify-groups";
+      groups.forEach(function (g) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "rpc-notify-group-btn";
+        b.textContent = "Everyone in " + g;
+        b.addEventListener("click", function () {
+          var cbs = box.querySelectorAll("input.pcNotifyWho");
+          var allOn = true;
+          var members = [];
+          for (var i = 0; i < cbs.length; i++) {
+            if (cbs[i].getAttribute("data-group") === g) {
+              members.push(cbs[i]);
+              if (!cbs[i].checked) allOn = false;
+            }
+          }
+          members.forEach(function (c) { c.checked = !allOn; });
+        });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+    }
     list.forEach(function (t) {
       var label = document.createElement("label");
       label.className = "rpc-notify-item";
@@ -130,6 +156,7 @@
       cb.type = "checkbox";
       cb.value = t.id;
       cb.className = "pcNotifyWho";
+      cb.setAttribute("data-group", t.group_name || "");
       var span = document.createElement("span");
       span.textContent = targetLabel(t);
       label.appendChild(cb);

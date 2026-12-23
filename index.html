@@ -473,6 +473,12 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         </form>
 
         <h3>All accounts</h3>
+        <p class="rbc-note">Type a group name next to a person (e.g. Rail 1 supervisors, Track Source) to put them in a group.</p>
+        <div class="acc-group-filter">
+          <label for="accGroupFilter">Show group</label>
+          <select id="accGroupFilter"><option value="">All groups</option></select>
+        </div>
+        <datalist id="accGroupNames"></datalist>
         <div id="accList"></div>
         <div id="accListMsg" aria-live="polite"></div>
       </div>

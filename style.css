@@ -1156,3 +1156,11 @@ body.map-modal-open {
 .rpc-notify-list:empty { display: none; }
 .rpc-notify-item { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #111; padding: 3px 0; }
 .rpc-notify-item input { width: 18px; height: 18px; margin: 0; }
+
+/* Account groups */
+.acc-group-filter { display: flex; align-items: center; gap: 8px; margin: 6px 0 8px; }
+.acc-group-filter label { margin: 0; font-size: 12px; color: #555; }
+.acc-group-filter select { flex: 1; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; color: #111; }
+.acc-group-input { width: 110px; padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; background: #fff; color: #111; }
+.rpc-notify-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
+.rpc-notify-group-btn { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }

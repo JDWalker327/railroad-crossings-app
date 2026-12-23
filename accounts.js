@@ -28,6 +28,8 @@
   } catch (e) {}
 
   var state = { session: null, account: null, loading: true, needsPassword: false, setupOpen: false };
+  var allAccounts = [];
+  var groupFilter = "";
   var listeners = [];
   var pending = null;
   var linkError = readLinkError();
@@ -383,7 +385,99 @@
     actions.appendChild(makeBtn(a.company_lead ? "Remove company lead" : "Make company lead", function () { setCompanyLead(a, !a.company_lead); }));
     actions.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
     row.appendChild(actions);
+    var groupInput = document.createElement("input");
+    groupInput.type = "text";
+    groupInput.className = "acc-group-input";
+    groupInput.setAttribute("list", "accGroupNames");
+    groupInput.setAttribute("aria-label", "Group for " + a.email);
+    groupInput.placeholder = "Group";
+    groupInput.maxLength = 60;
+    groupInput.value = a.group_name || "";
+    groupInput.addEventListener("change", function () {
+      var v = groupInput.value.trim();
+      if (v === (a.group_name || "")) return;
+      setGroup(a, v);
+    });
+    row.insertBefore(groupInput, actions);
     return row;
+  }
+
+  function setGroup(a, value) {
+    var g = String(value || "").trim().slice(0, 60) || null;
+    return token().then(function (t) {
+      return rest(TABLE + "?id=eq." + encodeURIComponent(a.id), {
+        method: "PATCH", prefer: "return=representation",
+        body: { group_name: g, updated_at: new Date().toISOString() }
+      }, t);
+    }).then(function () {
+      a.group_name = g;
+      fillGroupControls(allAccounts);
+      renderAccounts();
+      setMsg("accListMsg", g ? a.email + " is now in " + g + "." : a.email + " is no longer in a group.");
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not set group: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function fillGroupControls(rows) {
+    var names = {};
+    rows.forEach(function (a) { if (a.group_name) names[a.group_name] = true; });
+    var list = Object.keys(names).sort();
+    var dl = byId("accGroupNames");
+    if (dl) {
+      dl.innerHTML = "";
+      list.forEach(function (g) {
+        var o = document.createElement("option");
+        o.value = g;
+        dl.appendChild(o);
+      });
+    }
+    var sel = byId("accGroupFilter");
+    if (!sel) return;
+    var keep = groupFilter;
+    sel.innerHTML = "";
+    var all = document.createElement("option");
+    all.value = "";
+    all.textContent = "All groups (" + rows.length + ")";
+    sel.appendChild(all);
+    list.forEach(function (g) {
+      var o = document.createElement("option");
+      o.value = g;
+      o.textContent = g + " (" + rows.filter(function (a) { return a.group_name === g; }).length + ")";
+      sel.appendChild(o);
+    });
+    var un = document.createElement("option");
+    un.value = "__none";
+    un.textContent = "No group (" + rows.filter(function (a) { return !a.group_name; }).length + ")";
+    sel.appendChild(un);
+    sel.value = (keep === "__none" || list.indexOf(keep) >= 0) ? keep : "";
+    groupFilter = sel.value;
+  }
+
+  function renderAccounts() {
+    var box = byId("accList");
+    if (!box) return;
+    box.innerHTML = "";
+    if (!allAccounts.length) {
+      var p = document.createElement("p");
+      p.className = "rbc-empty";
+      p.textContent = "No accounts yet.";
+      box.appendChild(p);
+      return;
+    }
+    var rows = allAccounts.filter(function (a) {
+      if (!groupFilter) return true;
+      if (groupFilter === "__none") return !a.group_name;
+      return a.group_name === groupFilter;
+    });
+    if (!rows.length) {
+      var p2 = document.createElement("p");
+      p2.className = "rbc-empty";
+      p2.textContent = "No accounts in this group.";
+      box.appendChild(p2);
+      return;
+    }
+    rows.forEach(function (x) { box.appendChild(accountRow(x)); });
   }
 
   function loadAccounts() {
@@ -393,15 +487,9 @@
     return token().then(function (t) {
       return rest(TABLE + "?select=*&order=created_at.desc", {}, t);
     }).then(function (rows) {
-      box.innerHTML = "";
-      if (!rows || !rows.length) {
-        var p = document.createElement("p");
-        p.className = "rbc-empty";
-        p.textContent = "No accounts yet.";
-        box.appendChild(p);
-        return;
-      }
-      rows.forEach(function (x) { box.appendChild(accountRow(x)); });
+      allAccounts = Array.isArray(rows) ? rows : [];
+      fillGroupControls(allAccounts);
+      renderAccounts();
     }).catch(function (err) {
       box.innerHTML = "";
       var p = document.createElement("p");
@@ -750,6 +838,12 @@
       }).catch(function (err) {
         setMsg("accAddMsg", "Could not add: " + (err && err.message ? err.message : String(err)));
       });
+    });
+
+    var groupSel = byId("accGroupFilter");
+    if (groupSel) groupSel.addEventListener("change", function () {
+      groupFilter = groupSel.value;
+      renderAccounts();
     });
 
     var backBtn = byId("accViewAsBack");
