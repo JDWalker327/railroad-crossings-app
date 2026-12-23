@@ -33,6 +33,7 @@
   var subCompanies = {};
   var subError = "";
   var subSources = null;
+  var loadToken = 0;
   var groupFilter = "";
   var listeners = [];
   var pending = null;
@@ -655,6 +656,7 @@
     var box = byId("accList");
     if (!box) return Promise.resolve();
     if (!state.account || !state.account.is_admin) return Promise.resolve();
+    var myRun = ++loadToken;
     subError = "";
     return token().then(function (t) {
       return Promise.all([
@@ -679,13 +681,18 @@
         var seenSubs = {};
         var step = function (cursor) {
           return apiPostTo("/api/admin-subscribers", cursor ? { cursor: cursor } : {}, t).then(function (data) {
+            if (myRun !== loadToken) return;
             if (data && Array.isArray(data.subscribers)) {
               data.subscribers.forEach(function (s) {
                 if (!s || !s.email) return;
                 var key = String(s.email).toLowerCase();
                 if (seenSubs[key]) return;
                 seenSubs[key] = true;
-                subList.push(s);
+                var dupe = false;
+                for (var di = 0; di < subList.length; di++) {
+                  if (String(subList[di].email || "").toLowerCase() === key) { dupe = true; break; }
+                }
+                if (!dupe) subList.push(s);
               });
             }
             if (data && data.sources) {
