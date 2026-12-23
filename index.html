@@ -137,7 +137,8 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       <button id="mapBtn" class="map-btn" type="button">🗺️ Map</button>
       <button id="nearestBtn" class="map-btn" type="button">📍 Nearest Crossings</button>
       <button id="rbcBtn" class="map-btn" type="button">🚧 Blocked</button>
-      <button id="pcBtn" class="map-btn" type="button">⛔ Road Closures</button>
+      <button id="pcBtn" class="map-btn" type="button">⛔ Upcoming Closures</button>
+      <button id="pclBtn" class="map-btn" type="button">🗓️ Present / Past Closures</button>
       <a id="facebookLink" class="map-btn" href="https://www.facebook.com/profile.php?id=61594238793951" target="_blank" rel="noopener">📌 Facebook</a>
     </div>
 
@@ -322,7 +323,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <div id="pcModal" class="rbc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pcTitle">
     <div class="rbc-modal-inner">
       <div class="rbc-modal-header">
-        <h2 id="pcTitle">⛔ Road Closures</h2>
+        <h2 id="pcTitle">⛔ Upcoming Closures</h2>
         <button id="pcClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
       </div>
       <p class="rbc-note">Planned closures for railroad work. Posted closures show on the map for everyone — drivers, EMS and agencies. This is separate from the 12-minute "Blocked" reports.</p>
@@ -385,6 +386,24 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <button id="pcEmailNotice" class="rbc-popup-btn rbc-popup-btn-ghost" type="button">Open in email</button>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- Present / Past closures modal -->
+  <div id="pclModal" class="rbc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="pclTitle">
+    <div class="rbc-modal-inner">
+      <div class="rbc-modal-header">
+        <h2 id="pclTitle">🗓️ Present / Past Closures</h2>
+        <button id="pclClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
+      </div>
+      <p class="rbc-note">Pick a date to see the crossings that were closed that day. It starts on today's date.</p>
+      <label for="pclDate">Date</label>
+      <div class="pcl-date-row">
+        <input id="pclDate" type="date">
+        <button id="pclToday" class="rbc-btn-small" type="button">Today</button>
+      </div>
+      <div id="pclStatus" class="rpc-hint" aria-live="polite"></div>
+      <div id="pclList"></div>
     </div>
   </div>
 
@@ -550,6 +569,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <script src="team-view.js"></script>
   <script src="alerts.js"></script>
   <script src="planned-closures.js"></script>
+  <script src="past-closures.js"></script>
 
   <footer style="text-align:center; margin-top:20px;">
     <p>&copy; 2026 MJ Construction. All rights reserved.</p>

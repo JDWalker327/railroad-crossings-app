@@ -54,7 +54,7 @@
   }
   function me() {
     var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
-    var signed = !!(cur && cur.session && cur.session.user && !cur.needsPassword);
+    var signed = !!(cur && cur.session && cur.session.user);
     return signed && cur.account ? cur.account : null;
   }
 

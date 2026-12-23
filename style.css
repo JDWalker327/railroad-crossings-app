@@ -1171,3 +1171,7 @@ body.map-modal-open {
 .acc-row-actions .acc-group-input { flex: 1 1 120px; width: auto; min-width: 90px; }
 .rpc-notify-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .rpc-notify-group-btn { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }
+
+#pclModal label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+.pcl-date-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+#pclDate { flex: 1; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; background: #fff; }

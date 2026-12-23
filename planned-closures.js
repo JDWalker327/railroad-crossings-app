@@ -901,17 +901,31 @@
       };
       return api(TABLE + "?select=*", "POST", [row], "return=representation").then(function (rows) {
         var saved = rows && rows[0] ? rows[0] : null;
+        var curAcct = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
+        var posterId = curAcct && curAcct.account ? curAcct.account.id : null;
+        var alertErr = "";
         var alerting = saved && notifyIds.length
-          ? api("closure_alerts", "POST", notifyIds.map(function (id) { return { closure_id: saved.id, account_id: id }; }), "return=minimal,resolution=ignore-duplicates").catch(function () { return null; })
+          ? api("closure_alerts", "POST", notifyIds.map(function (id) {
+              var a = { closure_id: saved.id, account_id: id };
+              if (posterId) a.created_by = posterId;
+              return a;
+            }), "return=minimal").catch(function (err) {
+              alertErr = err && err.message ? err.message : String(err);
+              return null;
+            })
           : Promise.resolve(null);
         resetForm();
         var stillChecked = document.querySelectorAll("input.pcNotifyWho:checked");
         for (var ci = 0; ci < stillChecked.length; ci++) stillChecked[ci].checked = false;
-        if (msg) msg.textContent = notifyIds.length
-          ? "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " alerted."
-          : "Closure posted. It now shows on the map for everyone.";
         if (saved) showNotice(closureNotice(saved), closureSubject(saved), "Closure notice");
-        return alerting.then(loadClosures);
+        return alerting.then(function () {
+          if (msg) {
+            if (alertErr) msg.textContent = "Closure posted, but the alerts could not be sent: " + alertErr;
+            else if (notifyIds.length) msg.textContent = "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " alerted.";
+            else msg.textContent = "Closure posted. It now shows on the map for everyone.";
+          }
+          return loadClosures();
+        });
       });
     }).catch(function (err) {
       var m = err && err.message ? err.message : String(err);
