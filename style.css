@@ -1175,3 +1175,5 @@ body.map-modal-open {
 #pclModal label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
 .pcl-date-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
 #pclDate { flex: 1; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; background: #fff; }
+
+.pc-count { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: #dc2626; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; vertical-align: middle; }

@@ -1,4 +1,4 @@
-const CACHE_NAME = "railroad-crossings-app-v49";
+const CACHE_NAME = "railroad-crossings-app-v50";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",

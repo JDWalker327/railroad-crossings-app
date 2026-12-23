@@ -14,6 +14,8 @@
   var names = {};
   var loading = false;
   var open = false;
+  var lastBadge = -1;
+  var BASE_TITLE = document.title;
 
   function byId(id) { return document.getElementById(id); }
   function token() {
@@ -113,12 +115,67 @@
     return row;
   }
 
+  function updateBadge(n) {
+    if (n === lastBadge) return;
+    lastBadge = n;
+    document.title = n > 0 ? "(" + n + ") " + BASE_TITLE : BASE_TITLE;
+    var icon = document.querySelector('link[rel="icon"]');
+    if (icon) {
+      if (!icon.getAttribute("data-base-href")) icon.setAttribute("data-base-href", icon.getAttribute("href"));
+      var baseHref = icon.getAttribute("data-base-href");
+      if (n <= 0) {
+        icon.setAttribute("href", baseHref);
+      } else {
+        var img = new Image();
+        img.onload = function () {
+          if (n !== lastBadge) return;
+          var size = 64, r = 22;
+          var cv = document.createElement("canvas");
+          cv.width = size; cv.height = size;
+          var ctx = cv.getContext("2d");
+          ctx.drawImage(img, 0, 0, size, size);
+          ctx.beginPath();
+          ctx.arc(size - r, r, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#dc2626";
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "bold " + (n > 9 ? 24 : 30) + "px sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(String(n > 99 ? "99+" : n), size - r, r + 1);
+          icon.setAttribute("href", cv.toDataURL("image/png"));
+        };
+        img.src = baseHref;
+      }
+    }
+    try {
+      if (navigator.setAppBadge) {
+        if (n > 0) navigator.setAppBadge(n).catch(function () {});
+        else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {});
+      }
+    } catch (e) {}
+    var btn = byId("pcBtn");
+    if (btn) {
+      var b = btn.querySelector(".pc-count");
+      if (n > 0) {
+        if (!b) { b = el("span", "pc-count"); btn.appendChild(b); }
+        b.textContent = String(n);
+      } else if (b) {
+        b.parentNode.removeChild(b);
+      }
+    }
+  }
+
   function render() {
     var bar = byId("alertBar");
     var text = byId("alertBarText");
     var panel = byId("alertPanel");
-    if (!bar) return;
     var n = alerts.length;
+    updateBadge(n);
+    if (!bar) return;
     bar.hidden = n === 0;
     if (text) text.textContent = n === 0 ? "" : n + (n === 1 ? " closure was set and you were picked to be alerted" : " closures were set and you were picked to be alerted");
     if (!panel) return;
