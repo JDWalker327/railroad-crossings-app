@@ -29,11 +29,16 @@
 
   var state = { session: null, account: null, loading: true, needsPassword: false, setupOpen: false };
   var allAccounts = [];
+  var SUB_TABLE = "subscriber_companies";
+  var SUB_SELECT = "email,company,account_type,group_name,notify_closures,company_lead,sub_status,sub_source,no_email,last_seen";
+  var SUBS_CHECKED_KEY = "rc_subs_checked";
   var subList = [];
   var subCompanies = {};
   var subTypes = {};
+  var subProfiles = {};
   var subError = "";
   var subSources = null;
+  var scanning = false;
   var loadToken = 0;
   var groupFilter = "";
   var listeners = [];
@@ -487,37 +492,53 @@
     });
   }
 
-  function setSubscriberCompany(email, value) {
-    var c = String(value || "").trim().slice(0, 80) || null;
+  function updateSubscriber(email, patch, msg) {
     return token().then(function (t) {
-      return rest("subscriber_companies", {
+      var body = { email: email, updated_at: new Date().toISOString() };
+      Object.keys(patch).forEach(function (k) { body[k] = patch[k]; });
+      return rest(SUB_TABLE, {
         method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: { email: email, company: c, updated_at: new Date().toISOString() }
+        body: body
       }, t);
     }).then(function () {
-      subCompanies[email] = c || "";
+      if (!subProfiles[email]) subProfiles[email] = { email: email };
+      Object.keys(patch).forEach(function (k) { subProfiles[email][k] = patch[k]; });
+      fillGroupControls(peopleForGroups());
       fillCompanyControls();
       renderAccounts();
-      setMsg("accListMsg", c ? email + " is now at " + c + "." : email + " no longer has a company.");
+      setMsg("accListMsg", msg);
     }).catch(function (err) {
-      setMsg("accListMsg", "Could not set company: " + (err && err.message ? err.message : String(err)));
+      setMsg("accListMsg", "Could not update: " + (err && err.message ? err.message : String(err)));
     });
+  }
+
+  function setSubscriberCompany(email, value) {
+    var c = String(value || "").trim().slice(0, 80) || null;
+    subCompanies[email] = c || "";
+    return updateSubscriber(email, { company: c }, c ? email + " is now at " + c + "." : email + " no longer has a company.");
   }
 
   function subSummary() {
     if (subError) return "Subscriber list could not load: " + subError;
-    if (!subSources) return "";
     var parts = [];
     parts.push(allAccounts.length + (allAccounts.length === 1 ? " account" : " accounts"));
     parts.push(subList.length + (subList.length === 1 ? " subscriber" : " subscribers"));
-    var s = subSources.stripe || {};
-    if (s.error) parts.push("Stripe: " + s.error);
-    var r = subSources.revenuecat || {};
-    if (!r.configured) parts.push("RevenueCat list not set up");
-    else if (r.error) parts.push("RevenueCat error: " + r.error);
-    else {
-      var rcCount = subList.filter(function (s) { return s && s.source === "revenuecat"; }).length;
-      parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + rcCount + " subscribed" + (r.no_email ? " (" + r.no_email + " no email)" : ""));
+    if (subSources) {
+      var s = subSources.stripe || {};
+      if (s.error) parts.push("Stripe: " + s.error);
+      var r = subSources.revenuecat || {};
+      if (!r.configured) parts.push("RevenueCat list not set up");
+      else if (r.error) parts.push("RevenueCat error: " + r.error);
+      else {
+        var rcCount = subList.filter(function (x) { return x && x.source === "revenuecat"; }).length;
+        parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + rcCount + " subscribed" + (r.no_email ? " (" + r.no_email + " no email)" : ""));
+      }
+    } else {
+      var last = "";
+      Object.keys(subProfiles).forEach(function (k) {
+        if (subProfiles[k] && subProfiles[k].last_seen && subProfiles[k].last_seen > last) last = subProfiles[k].last_seen;
+      });
+      if (last) parts.push("last checked " + fmtDate(last));
     }
     return parts.join(" \u00b7 ");
   }
@@ -575,8 +596,12 @@
     title.textContent = s.no_email ? "RevenueCat customer " + email : email;
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
+    var prof = subProfiles[email] || {};
     var metaBits = ["subscribed (" + (s.status || "active") + ")", s.no_email ? "no email on file" : "no account yet"];
     if (subTypes[email]) metaBits.push(typeLabel(subTypes[email]));
+    if (prof.group_name) metaBits.push(prof.group_name);
+    if (prof.company_lead) metaBits.push("company lead");
+    if (prof.notify_closures) metaBits.push("notifications on");
     meta.textContent = metaBits.join(" \u00b7 ");
     info.appendChild(title);
     info.appendChild(meta);
@@ -600,24 +625,47 @@
     controls.appendChild(positionSelect(subTypes[email] || "", s.no_email ? "RevenueCat customer " + email : email, function (v) {
       setSubscriberPosition(email, v);
     }));
+    var groupInput = document.createElement("input");
+    groupInput.type = "text";
+    groupInput.className = "acc-group-input";
+    groupInput.setAttribute("list", "accGroupNames");
+    groupInput.setAttribute("aria-label", "Group for " + email);
+    groupInput.placeholder = "Group";
+    groupInput.maxLength = 60;
+    groupInput.value = prof.group_name || "";
+    groupInput.addEventListener("change", function () {
+      var v = groupInput.value.trim();
+      if (v === (prof.group_name || "")) return;
+      setSubscriberGroup(email, v);
+    });
+    controls.appendChild(groupInput);
+    controls.appendChild(makeBtn(prof.company_lead ? "Remove company lead" : "Make company lead", function () { setSubscriberLead(email, !prof.company_lead); }));
+    controls.appendChild(makeBtn(prof.notify_closures ? "Notifications: ON" : "Notify on closures", function () { setSubscriberNotify(email, !prof.notify_closures); }));
     row.appendChild(controls);
     return row;
   }
 
   function setSubscriberPosition(email, value) {
     var t = POSITIONS.some(function (p) { return p[0] === value; }) ? value : null;
-    return token().then(function (tok) {
-      return rest("subscriber_companies", {
-        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
-        body: { email: email, account_type: t, updated_at: new Date().toISOString() }
-      }, tok);
-    }).then(function () {
-      if (t) subTypes[email] = t; else delete subTypes[email];
-      renderAccounts();
-      setMsg("accListMsg", t ? email + " is now: " + typeLabel(t) + "." : email + " has no position set.");
-    }).catch(function (err) {
-      setMsg("accListMsg", "Could not set position: " + (err && err.message ? err.message : String(err)));
-    });
+    if (t) subTypes[email] = t; else delete subTypes[email];
+    return updateSubscriber(email, { account_type: t }, t ? email + " is now: " + typeLabel(t) + "." : email + " has no position set.");
+  }
+
+  function setSubscriberGroup(email, value) {
+    var g = String(value || "").trim().slice(0, 60) || null;
+    return updateSubscriber(email, { group_name: g }, g ? email + " is now in " + g + "." : email + " is no longer in a group.");
+  }
+
+  function setSubscriberNotify(email, value) {
+    return updateSubscriber(email, { notify_closures: !!value }, value
+      ? email + " will be notified when closures are posted."
+      : email + " will not be notified.");
+  }
+
+  function setSubscriberLead(email, value) {
+    return updateSubscriber(email, { company_lead: !!value }, value
+      ? email + " is now a company lead."
+      : email + " is no longer a company lead.");
   }
 
   function setAccountType(a, value) {
@@ -645,7 +693,7 @@
       }, t);
     }).then(function () {
       a.group_name = g;
-      fillGroupControls(allAccounts);
+      fillGroupControls(peopleForGroups());
       renderAccounts();
       setMsg("accListMsg", g ? a.email + " is now in " + g + "." : a.email + " is no longer in a group.");
     }).catch(function (err) {
@@ -707,8 +755,14 @@
     });
     var have = {};
     allAccounts.forEach(function (a) { if (a.email) have[String(a.email).toLowerCase()] = true; });
-    var extras = groupFilter ? [] : subList.filter(function (s) {
-      return s && s.email && !have[String(s.email).toLowerCase()];
+    var extras = subList.filter(function (s) {
+      if (!s || !s.email) return false;
+      var k = String(s.email).toLowerCase();
+      if (have[k]) return false;
+      if (!groupFilter) return true;
+      var prof = subProfiles[k] || {};
+      if (groupFilter === "__none") return !prof.group_name;
+      return prof.group_name === groupFilter;
     });
     if (!rows.length && !extras.length) {
       var p = document.createElement("p");
@@ -721,6 +775,56 @@
     extras.forEach(function (s) { box.appendChild(subscriberRow(s)); });
   }
 
+  function subsCheckedBefore() {
+    try { return !!localStorage.getItem(SUBS_CHECKED_KEY); } catch (e) { return false; }
+  }
+
+  function setScanBtn(busy) {
+    var b = byId("accSubRefresh");
+    if (!b) return;
+    b.disabled = !!busy;
+    b.textContent = busy ? "Checking subscribers…" : "Refresh subscribers";
+  }
+
+  function applySubRows(rows) {
+    subCompanies = {};
+    subTypes = {};
+    subProfiles = {};
+    subList = [];
+    var scanned = false;
+    (rows || []).forEach(function (r) {
+      if (!r || !r.email) return;
+      var k = String(r.email).toLowerCase();
+      subProfiles[k] = r;
+      if (r.company) subCompanies[k] = r.company;
+      if (r.account_type) subTypes[k] = r.account_type;
+      if (r.sub_status) scanned = true;
+      if (r.sub_status || r.company || r.account_type || r.group_name || r.notify_closures || r.company_lead) {
+        subList.push({ email: k, status: r.sub_status || "active", source: r.sub_source || "", no_email: !!r.no_email });
+      }
+    });
+    subList.sort(function (a, b) { return String(a.email).localeCompare(String(b.email)); });
+    return scanned;
+  }
+
+  function peopleForGroups() {
+    var have = {};
+    allAccounts.forEach(function (a) { if (a.email) have[String(a.email).toLowerCase()] = true; });
+    var out = allAccounts.slice();
+    subList.forEach(function (s) {
+      var k = String(s.email || "").toLowerCase();
+      if (!k || have[k]) return;
+      out.push({ group_name: (subProfiles[k] || {}).group_name || null });
+    });
+    return out;
+  }
+
+  function loadSubRows() {
+    return token().then(function (t) {
+      return rest(SUB_TABLE + "?select=" + SUB_SELECT, {}, t).catch(function () { return []; });
+    });
+  }
+
   function loadAccounts() {
     var box = byId("accList");
     if (!box) return Promise.resolve();
@@ -730,65 +834,22 @@
     return token().then(function (t) {
       return Promise.all([
         rest(TABLE + "?select=*&order=created_at.desc", {}, t),
-        rest("subscriber_companies?select=email,company,account_type", {}, t).catch(function () { return []; })
+        scanning ? Promise.resolve(null) : rest(SUB_TABLE + "?select=" + SUB_SELECT, {}, t).catch(function () { return []; })
       ]).then(function (out) {
+        if (myRun !== loadToken) return;
         allAccounts = Array.isArray(out[0]) ? out[0] : [];
-        subCompanies = {};
-        subTypes = {};
-        (Array.isArray(out[1]) ? out[1] : []).forEach(function (r) {
-          if (!r || !r.email) return;
-          var rk = String(r.email).toLowerCase();
-          subCompanies[rk] = r.company || "";
-          if (r.account_type) subTypes[rk] = r.account_type;
-        });
-        subList = [];
-        subSources = null;
-        fillGroupControls(allAccounts);
+        var scanned = null;
+        if (out[1] !== null) {
+          subSources = null;
+          scanned = applySubRows(Array.isArray(out[1]) ? out[1] : []);
+        }
+        fillGroupControls(peopleForGroups());
         fillCompanyControls();
         renderAccounts();
-        setMsg("accSubSummary", "Checking subscribers\u2026");
-        // Subscriber discovery can be slow, so the accounts show right away
-        // and the subscribers are merged in when they arrive.
-        var scannedTotal = 0;
-        var noEmailTotal = 0;
-        var seenSubs = {};
-        var step = function (cursor) {
-          return apiPostTo("/api/admin-subscribers", cursor ? { cursor: cursor } : {}, t).then(function (data) {
-            if (myRun !== loadToken) return;
-            if (data && Array.isArray(data.subscribers)) {
-              data.subscribers.forEach(function (s) {
-                if (!s || !s.email) return;
-                var key = String(s.email).toLowerCase();
-                if (seenSubs[key]) return;
-                seenSubs[key] = true;
-                var dupe = false;
-                for (var di = 0; di < subList.length; di++) {
-                  if (String(subList[di].email || "").toLowerCase() === key) { dupe = true; break; }
-                }
-                if (!dupe) subList.push(s);
-              });
-            }
-            if (data && data.sources) {
-              subSources = data.sources;
-              subSources.revenuecat = subSources.revenuecat || {};
-              scannedTotal += subSources.revenuecat.scanned || 0;
-              noEmailTotal += subSources.revenuecat.no_email || 0;
-              subSources.revenuecat.scanned = scannedTotal;
-              subSources.revenuecat.no_email = noEmailTotal;
-            }
-            subList.sort(function (a, b) { return String(a.email).localeCompare(String(b.email)); });
-            fillGroupControls(allAccounts);
-            fillCompanyControls();
-            renderAccounts();
-            setMsg("accSubSummary", subSummary());
-            var next = data && data.next_cursor ? data.next_cursor : "";
-            if (next) return step(next);
-          });
-        };
-        return step("").catch(function (err) {
-          subError = err && err.message ? err.message : String(err);
-          setMsg("accSubSummary", subSummary());
-        });
+        setMsg("accSubSummary", scanning ? "Checking subscribers…" : subSummary());
+        // The subscriber list is saved after the first scan, so it loads from
+        // Supabase instantly. "Refresh subscribers" checks billing again.
+        if (scanned === false && !subsCheckedBefore()) return scanSubscribers();
       });
     }).catch(function (err) {
       box.innerHTML = "";
@@ -796,6 +857,68 @@
       p.className = "rbc-empty";
       p.textContent = "Could not load accounts: " + err.message;
       box.appendChild(p);
+    });
+  }
+
+  function scanSubscribers() {
+    if (scanning) return Promise.resolve();
+    scanning = true;
+    setScanBtn(true);
+    subError = "";
+    subSources = null;
+    setMsg("accSubSummary", "Checking subscribers…");
+    return token().then(function (t) {
+      var scannedTotal = 0;
+      var noEmailTotal = 0;
+      var seenSubs = {};
+      var step = function (cursor) {
+        return apiPostTo("/api/admin-subscribers", cursor ? { cursor: cursor } : {}, t).then(function (data) {
+          if (data && Array.isArray(data.subscribers)) {
+            data.subscribers.forEach(function (s) {
+              if (!s || !s.email) return;
+              var key = String(s.email).toLowerCase();
+              if (seenSubs[key]) return;
+              seenSubs[key] = true;
+              var dupe = false;
+              for (var di = 0; di < subList.length; di++) {
+                if (String(subList[di].email || "").toLowerCase() === key) { dupe = true; break; }
+              }
+              if (!dupe) subList.push(s);
+              if (!subProfiles[key]) subProfiles[key] = { email: key };
+            });
+          }
+          if (data && data.sources) {
+            subSources = data.sources;
+            subSources.revenuecat = subSources.revenuecat || {};
+            scannedTotal += subSources.revenuecat.scanned || 0;
+            noEmailTotal += subSources.revenuecat.no_email || 0;
+            subSources.revenuecat.scanned = scannedTotal;
+            subSources.revenuecat.no_email = noEmailTotal;
+          }
+          subList.sort(function (a, b) { return String(a.email).localeCompare(String(b.email)); });
+          fillGroupControls(peopleForGroups());
+          fillCompanyControls();
+          renderAccounts();
+          setMsg("accSubSummary", subSummary());
+          var next = data && data.next_cursor ? data.next_cursor : "";
+          if (next) return step(next);
+        });
+      };
+      return step("").then(function () {
+        try { localStorage.setItem(SUBS_CHECKED_KEY, String(Date.now())); } catch (e) {}
+        return loadSubRows().then(function (rows) {
+          if (Array.isArray(rows) && rows.length) applySubRows(rows);
+        });
+      });
+    }).catch(function (err) {
+      subError = err && err.message ? err.message : String(err);
+    }).then(function () {
+      scanning = false;
+      setScanBtn(false);
+      fillGroupControls(peopleForGroups());
+      fillCompanyControls();
+      renderAccounts();
+      setMsg("accSubSummary", subSummary());
     });
   }
 
@@ -1016,6 +1139,8 @@
     if (btn) btn.addEventListener("click", open);
     var closeBtn = byId("accClose");
     if (closeBtn) closeBtn.addEventListener("click", close);
+    var subRefreshBtn = byId("accSubRefresh");
+    if (subRefreshBtn) subRefreshBtn.addEventListener("click", function () { scanSubscribers(); });
     var modal = byId("accModal");
     if (modal) modal.addEventListener("click", function (e) { if (e.target === modal) close(); });
     document.addEventListener("keydown", function (e) {

@@ -37,6 +37,37 @@ async function svcGet(path) {
   return { ok: res.ok, data };
 }
 
+// Save who is subscribed so the admin list loads from Supabase next time
+// instead of scanning every billing source again. Only the subscriber fields
+// are written; company, position, group and notification settings stay.
+async function rememberSubscribers(list) {
+  const now = new Date().toISOString();
+  const rows = [];
+  (list || []).forEach(function (s) {
+    if (!s || !s.email) return;
+    rows.push({
+      email: String(s.email).toLowerCase(),
+      sub_status: s.status || "active",
+      sub_source: s.source || null,
+      no_email: !!s.no_email,
+      last_seen: now
+    });
+  });
+  if (!rows.length) return;
+  try {
+    await fetch(SUPABASE_URL + "/rest/v1/subscriber_companies?on_conflict=email", {
+      method: "POST",
+      headers: {
+        apikey: SERVICE_KEY,
+        Authorization: "Bearer " + SERVICE_KEY,
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal"
+      },
+      body: JSON.stringify(rows)
+    });
+  } catch (e) {}
+}
+
 async function isAdmin(req, res) {
   const auth = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   if (!auth) { res.status(401).json({ error: "Sign in as an admin first." }); return false; }
@@ -256,6 +287,8 @@ module.exports = async function handler(req, res) {
     const list = Array.from(subscribers.entries())
       .map(function (e) { return { email: e[0], status: e[1].status, source: e[1].source, no_email: !!e[1].no_email }; })
       .sort(function (a, b) { return a.email.localeCompare(b.email); });
+
+    await rememberSubscribers(list);
 
     return res.status(200).json({ subscribers: list, sources: sources, next_cursor: nextCursor });
   } catch (err) {
