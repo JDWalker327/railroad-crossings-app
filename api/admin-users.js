@@ -53,6 +53,14 @@ async function findAuthUser(email) {
 }
 
 module.exports = async function handler(req, res) {
+  try {
+    return await handle(req, res);
+  } catch (err) {
+    return res.status(500).json({ error: "Server error: " + (err && err.message ? err.message : String(err)) });
+  }
+};
+
+async function handle(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed." });
@@ -134,4 +142,4 @@ module.exports = async function handler(req, res) {
   }
 
   return res.status(400).json({ error: "Unknown action." });
-};
+}
