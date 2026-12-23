@@ -508,8 +508,9 @@
     var s = subSources.stripe || {};
     if (s.error) parts.push("Stripe: " + s.error);
     var r = subSources.revenuecat || {};
-    if (!r.configured) parts.push("RevenueCat subscriber list not set up yet");
-    else if (r.error) parts.push("RevenueCat: " + r.error);
+    if (!r.configured) parts.push("RevenueCat list not set up");
+    else if (r.error) parts.push("RevenueCat error: " + r.error);
+    else parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + (r.count || 0) + " subscribed");
     return parts.join(" \u00b7 ");
   }
 

@@ -53,7 +53,7 @@ async function stripeSubscribers() {
   const out = new Map();
   const stripe = getStripeClient();
   let startingAfter = null;
-  for (let page = 0; page < 10; page++) {
+  for (let page = 0; page < 4; page++) {
     const params = { status: "all", limit: 100, expand: ["data.customer"] };
     if (startingAfter) params.starting_after = startingAfter;
     const list = await stripe.subscriptions.list(params);
@@ -90,7 +90,7 @@ async function revenueCatSubscribers() {
   const out = new Map();
   const base = RC_ORIGIN + "/v2/projects/" + encodeURIComponent(projectId);
   const abs = function (p) { return String(p).startsWith("http") ? p : RC_ORIGIN + (String(p).startsWith("/v2/") ? "" : "/v2") + p; };
-  const deadline = Date.now() + 7000;
+  const deadline = Date.now() + 2500;
 
   // 1. Collect customer ids (100 per page).
   const ids = [];
@@ -124,7 +124,7 @@ async function revenueCatSubscribers() {
       } catch (e) {}
     }));
   }
-  return { configured: true, emails: out };
+  return { configured: true, emails: out, scanned: ids.length };
 }
 module.exports = async function handler(req, res) {
   try {
@@ -156,6 +156,7 @@ module.exports = async function handler(req, res) {
     try {
       const rc = await revenueCatSubscribers();
       sources.revenuecat.configured = rc.configured;
+      sources.revenuecat.scanned = rc.scanned || 0;
       rc.emails.forEach(function (status, email) {
         if (!subscribers.has(email)) subscribers.set(email, { status: status, source: "revenuecat" });
       });
@@ -193,7 +194,7 @@ module.exports = async function handler(req, res) {
     (Array.isArray(scRes.data) ? scRes.data : []).forEach(function (r) {
       if (r && r.email) known.add(String(r.email).toLowerCase());
     });
-    const check = Array.from(known).filter(function (e) { return !subscribers.has(e); });
+    const check = Array.from(known).filter(function (e) { return !subscribers.has(e); }).slice(0, 24);
     for (let i = 0; i < check.length; i += 6) {
       const batch = check.slice(i, i + 6);
       const results = await Promise.all(batch.map(function (email) { return revenueCatStatus(email); }));
