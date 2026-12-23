@@ -87,7 +87,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <h2 id="alertTitle">Closure alerts</h2>
         <button id="alertClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
       </div>
-      <p class="rbc-note">Closures someone picked you to be alerted about. Mark one read to clear the flag.</p>
+      <p class="rbc-note">Closures you're set up to be notified about. Mark one read to clear the flag.</p>
       <div id="alertList"></div>
       <div class="rca-actions">
         <button id="alertMarkAll" class="rbc-btn-small" type="button">Mark all read</button>
@@ -370,9 +370,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <input id="pcContactName" type="text" maxlength="80" placeholder="e.g. J. Smith, Track Source">
         <label for="pcContactPhone">Contact phone (optional)</label>
         <input id="pcContactPhone" type="text" maxlength="40" placeholder="e.g. 555-123-4567">
-        <label>Alert these people when you post (optional)</label>
-        <div id="pcNotifyList" class="rpc-notify-list"></div>
-        <p class="rpc-hint">Tap people to flag this closure on their screen.</p>
+        <p id="pcNotifyNote" class="rpc-hint"></p>
         <button id="pcSubmit" type="submit">Post closure</button>
         <div id="pcFormMsg" aria-live="polite"></div>
       </form>

@@ -177,7 +177,7 @@
     updateBadge(n);
     if (!bar) return;
     bar.hidden = n === 0;
-    if (text) text.textContent = n === 0 ? "" : n + (n === 1 ? " closure was set and you were picked to be alerted" : " closures were set and you were picked to be alerted");
+    if (text) text.textContent = n === 0 ? "" : n + (n === 1 ? " closure was posted and you're set to be notified" : " closures were posted and you're set to be notified");
     if (!panel) return;
     panel.style.display = open && n > 0 ? "flex" : "none";
     if (!open || !n) return;

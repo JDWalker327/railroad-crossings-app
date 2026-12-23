@@ -110,58 +110,26 @@
     });
   }
   function renderNotifyList() {
-    var box = document.getElementById("pcNotifyList");
-    if (!box) return;
-    box.innerHTML = "";
+    var note = document.getElementById("pcNotifyNote");
+    if (!note) return;
     var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
     var me = cur && cur.account ? cur.account.id : "";
-    var list = (notifyTargets || []).filter(function (t) { return t.id !== me; });
-    if (!list.length) {
-      var p = document.createElement("p");
-      p.className = "rpc-hint";
-      p.textContent = "No one else has an account yet. Add people under Account → Add a user.";
-      box.appendChild(p);
-      return;
-    }
-    var groups = [];
-    list.forEach(function (t) { if (t.group_name && groups.indexOf(t.group_name) < 0) groups.push(t.group_name); });
-    if (groups.length) {
-      var chips = document.createElement("div");
-      chips.className = "rpc-notify-groups";
-      groups.forEach(function (g) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.className = "rpc-notify-group-btn";
-        b.textContent = "Everyone in " + g;
-        b.addEventListener("click", function () {
-          var cbs = box.querySelectorAll("input.pcNotifyWho");
-          var allOn = true;
-          var members = [];
-          for (var i = 0; i < cbs.length; i++) {
-            if (cbs[i].getAttribute("data-group") === g) {
-              members.push(cbs[i]);
-              if (!cbs[i].checked) allOn = false;
-            }
-          }
-          members.forEach(function (c) { c.checked = !allOn; });
-        });
-        chips.appendChild(b);
-      });
-      box.appendChild(chips);
-    }
-    list.forEach(function (t) {
-      var label = document.createElement("label");
-      label.className = "rpc-notify-item";
-      var cb = document.createElement("input");
-      cb.type = "checkbox";
-      cb.value = t.id;
-      cb.className = "pcNotifyWho";
-      cb.setAttribute("data-group", t.group_name || "");
-      var span = document.createElement("span");
-      span.textContent = targetLabel(t);
-      label.appendChild(cb);
-      label.appendChild(span);
-      box.appendChild(label);
+    var n = (notifyTargets || []).filter(function (t) { return t.notify_closures && t.id !== me; }).length;
+    note.textContent = n
+      ? n + (n === 1 ? " person is" : " people are") + " set up for closure notifications and will be notified automatically when you post."
+      : "No one is set up for closure notifications yet. An admin turns people on under Account \u2192 Manage users.";
+  }
+  function autoNotifyIds() {
+    var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
+    var me = cur && cur.account ? cur.account.id : "";
+    var ensure = notifyTargets
+      ? Promise.resolve(notifyTargets)
+      : api("rpc/notify_targets", "POST", {}).then(function (rows) {
+          notifyTargets = Array.isArray(rows) ? rows : [];
+          return notifyTargets;
+        }).catch(function () { return []; });
+    return ensure.then(function (rows) {
+      return (rows || []).filter(function (t) { return t.notify_closures && t.id !== me; }).map(function (t) { return t.id; });
     });
   }
 
@@ -848,12 +816,6 @@
       renderPostGate();
       return;
     }
-    var notifyIds = [];
-    var notifyBox = document.getElementById("pcNotifyList");
-    if (notifyBox) {
-      var checked = notifyBox.querySelectorAll("input.pcNotifyWho:checked");
-      for (var ni = 0; ni < checked.length; ni++) notifyIds.push(checked[ni].value);
-    }
     var dotEl = document.getElementById("pcDot");
     var dot = normalizeDot(dotEl ? dotEl.value : "");
     if (dot.length < 3 || dot.length > 20) { if (msg) msg.textContent = "Enter a valid DOT number first."; return; }
@@ -877,7 +839,9 @@
     }
     if (msg) msg.textContent = "Posting closure…";
     var ready = infoCache[dot] === undefined ? lookupInfo(dot) : Promise.resolve(infoCache[dot]);
-    ready.then(function (info) {
+    Promise.all([ready, autoNotifyIds()]).then(function (both) {
+      var info = both[0];
+      var notifyIds = both[1];
       var row = {
         dot_number: dot,
         road_name: (info && info.road) || "",
@@ -915,13 +879,11 @@
             })
           : Promise.resolve(null);
         resetForm();
-        var stillChecked = document.querySelectorAll("input.pcNotifyWho:checked");
-        for (var ci = 0; ci < stillChecked.length; ci++) stillChecked[ci].checked = false;
         if (saved) showNotice(closureNotice(saved), closureSubject(saved), "Closure notice");
         return alerting.then(function () {
           if (msg) {
             if (alertErr) msg.textContent = "Closure posted, but the alerts could not be sent: " + alertErr;
-            else if (notifyIds.length) msg.textContent = "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " alerted.";
+            else if (notifyIds.length) msg.textContent = "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " notified.";
             else msg.textContent = "Closure posted. It now shows on the map for everyone.";
           }
           return loadClosures();

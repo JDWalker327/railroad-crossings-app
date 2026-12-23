@@ -387,6 +387,17 @@
     });
   }
 
+  function setNotifyClosures(a, value) {
+    return token().then(function (t) {
+      return rest(TABLE + "?id=eq." + encodeURIComponent(a.id), {
+        method: "PATCH", prefer: "return=representation",
+        body: { notify_closures: !!value, updated_at: new Date().toISOString() }
+      }, t);
+    }).then(function () { loadAccounts(); }).catch(function (err) {
+      setMsg("accListMsg", "Could not update: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
   function accountRow(a) {
     var row = document.createElement("div");
     row.className = "acc-row";
@@ -424,6 +435,7 @@
     });
     controls.appendChild(groupInput);
     controls.appendChild(makeBtn(a.company_lead ? "Remove company lead" : "Make company lead", function () { setCompanyLead(a, !a.company_lead); }));
+    controls.appendChild(makeBtn(a.notify_closures ? "Notifications: ON" : "Notify on closures", function () { setNotifyClosures(a, !a.notify_closures); }));
     controls.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
     row.appendChild(controls);
     return row;
