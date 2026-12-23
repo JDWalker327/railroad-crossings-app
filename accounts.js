@@ -31,6 +31,7 @@
   var allAccounts = [];
   var subList = [];
   var subCompanies = {};
+  var subTypes = {};
   var subError = "";
   var subSources = null;
   var loadToken = 0;
@@ -444,6 +445,9 @@
       setCompany(a, v);
     });
     controls.appendChild(companyInput);
+    controls.appendChild(positionSelect(a.account_type || "", a.email, function (v) {
+      setAccountType(a, v);
+    }));
     var groupInput = document.createElement("input");
     groupInput.type = "text";
     groupInput.className = "acc-group-input";
@@ -532,6 +536,34 @@
     });
   }
 
+  var POSITIONS = [
+    ["contractor", "Closure company (can post closures)"],
+    ["agency", "State / county agency"],
+    ["office", "Railroad office (views closures by subdivision)"],
+    ["supervisor", "Railroad supervisor (can post closures)"]
+  ];
+
+  function positionSelect(current, who, onChange) {
+    var sel = document.createElement("select");
+    sel.className = "acc-group-input";
+    sel.setAttribute("aria-label", "Position for " + who);
+    if (!current) {
+      var blank = document.createElement("option");
+      blank.value = "";
+      blank.textContent = "Position";
+      sel.appendChild(blank);
+    }
+    POSITIONS.forEach(function (p) {
+      var o = document.createElement("option");
+      o.value = p[0];
+      o.textContent = p[1];
+      sel.appendChild(o);
+    });
+    sel.value = current || "";
+    sel.addEventListener("change", function () { onChange(sel.value); });
+    return sel;
+  }
+
   function subscriberRow(s) {
     var email = String(s.email || "").toLowerCase();
     var row = document.createElement("div");
@@ -543,7 +575,9 @@
     title.textContent = s.no_email ? "RevenueCat customer " + email : email;
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = "subscribed (" + (s.status || "active") + ") \u00b7 " + (s.no_email ? "no email on file" : "no account yet");
+    var metaBits = ["subscribed (" + (s.status || "active") + ")", s.no_email ? "no email on file" : "no account yet"];
+    if (subTypes[email]) metaBits.push(typeLabel(subTypes[email]));
+    meta.textContent = metaBits.join(" \u00b7 ");
     info.appendChild(title);
     info.appendChild(meta);
     row.appendChild(info);
@@ -563,8 +597,43 @@
       setSubscriberCompany(email, v);
     });
     controls.appendChild(companyInput);
+    controls.appendChild(positionSelect(subTypes[email] || "", s.no_email ? "RevenueCat customer " + email : email, function (v) {
+      setSubscriberPosition(email, v);
+    }));
     row.appendChild(controls);
     return row;
+  }
+
+  function setSubscriberPosition(email, value) {
+    var t = POSITIONS.some(function (p) { return p[0] === value; }) ? value : null;
+    return token().then(function (tok) {
+      return rest("subscriber_companies", {
+        method: "POST", prefer: "resolution=merge-duplicates,return=representation",
+        body: { email: email, account_type: t, updated_at: new Date().toISOString() }
+      }, tok);
+    }).then(function () {
+      if (t) subTypes[email] = t; else delete subTypes[email];
+      renderAccounts();
+      setMsg("accListMsg", t ? email + " is now: " + typeLabel(t) + "." : email + " has no position set.");
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not set position: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
+  function setAccountType(a, value) {
+    var t = POSITIONS.some(function (p) { return p[0] === value; }) ? value : "contractor";
+    return token().then(function (tok) {
+      return rest(TABLE + "?id=eq." + encodeURIComponent(a.id), {
+        method: "PATCH", prefer: "return=representation",
+        body: { account_type: t, updated_at: new Date().toISOString() }
+      }, tok);
+    }).then(function () {
+      a.account_type = t;
+      renderAccounts();
+      setMsg("accListMsg", a.email + " is now: " + typeLabel(t) + ".");
+    }).catch(function (err) {
+      setMsg("accListMsg", "Could not set position: " + (err && err.message ? err.message : String(err)));
+    });
   }
 
   function setGroup(a, value) {
@@ -661,12 +730,16 @@
     return token().then(function (t) {
       return Promise.all([
         rest(TABLE + "?select=*&order=created_at.desc", {}, t),
-        rest("subscriber_companies?select=email,company", {}, t).catch(function () { return []; })
+        rest("subscriber_companies?select=email,company,account_type", {}, t).catch(function () { return []; })
       ]).then(function (out) {
         allAccounts = Array.isArray(out[0]) ? out[0] : [];
         subCompanies = {};
+        subTypes = {};
         (Array.isArray(out[1]) ? out[1] : []).forEach(function (r) {
-          if (r && r.email) subCompanies[String(r.email).toLowerCase()] = r.company || "";
+          if (!r || !r.email) return;
+          var rk = String(r.email).toLowerCase();
+          subCompanies[rk] = r.company || "";
+          if (r.account_type) subTypes[rk] = r.account_type;
         });
         subList = [];
         subSources = null;
