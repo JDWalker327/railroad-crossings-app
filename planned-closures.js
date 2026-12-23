@@ -878,6 +878,8 @@
           ? api("closure_alerts", "POST", notifyIds.map(function (id) { return { closure_id: saved.id, account_id: id }; }), "return=minimal,resolution=ignore-duplicates").catch(function () { return null; })
           : Promise.resolve(null);
         resetForm();
+        var stillChecked = document.querySelectorAll("input.pcNotifyWho:checked");
+        for (var ci = 0; ci < stillChecked.length; ci++) stillChecked[ci].checked = false;
         if (msg) msg.textContent = notifyIds.length
           ? "Closure posted. It now shows on the map for everyone, and " + notifyIds.length + (notifyIds.length === 1 ? " person was" : " people were") + " alerted."
           : "Closure posted. It now shows on the map for everyone.";
