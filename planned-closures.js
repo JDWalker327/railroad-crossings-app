@@ -100,7 +100,7 @@
     return t.email + " · " + kind + (t.is_admin ? " (admin)" : "") + (t.group_name ? " \u00b7 " + t.group_name : "");
   }
   function loadNotifyTargets() {
-    var box = document.getElementById("pcNotifyList");
+    var box = document.getElementById("pcNotifyNote");
     if (!box || notifyTargets) return;
     api("rpc/notify_targets", "POST", {}).then(function (rows) {
       notifyTargets = Array.isArray(rows) ? rows : [];
