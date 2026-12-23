@@ -24,9 +24,10 @@ Admins manage users right in the app: **Account → Add a user**.
 1. Open **Account** on the app (as admin). Under **Add a user**, enter their
    email, pick **Closure company** or **State or county agency**, type the
    company name, and tap **Add user**.
-2. The person gets an invite email from Supabase, and their account is
-   approved right away. When they open the link (or sign in with a code from
-   the app) they can post closures.
+2. No email is sent. Their account is created and approved right away. They
+   sign in themselves on the app: enter their email, tap "First time signing
+   in, or forgot your password?", enter the 6-digit code from their email, and
+   choose a password.
 
 A .gov or .us agency address is approved automatically on first sign-in too,
 so county and state staff can sign in on their own with no invite.
