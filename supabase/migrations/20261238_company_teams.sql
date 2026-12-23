@@ -37,7 +37,7 @@ language sql security definer set search_path = public stable as $$
 $$;
 
 revoke all on function public.my_company() from public;
-revoke on function public.is_company_lead() from public;
+revoke all on function public.is_company_lead() from public;
 grant execute on function public.my_company() to authenticated;
 grant execute on function public.is_company_lead() to authenticated;
 
