@@ -303,6 +303,10 @@
     return b;
   }
 
+  function typeLabel(t) {
+    return t === "agency" ? "State / county agency" : t === "office" ? "Railroad office" : t === "supervisor" ? "Railroad supervisor" : "Closure company";
+  }
+
   function pendingRow(a) {
     var row = document.createElement("div");
     row.className = "rbc-row";
@@ -313,8 +317,8 @@
     title.textContent = a.email;
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : a.account_type === "supervisor" ? "Railroad supervisor" : "Closure company") +
-      (a.company ? " \u00b7 " + a.company : "") + " \u00b7 " + fmtDate(a.created_at);
+    meta.textContent = typeLabel(a.account_type) +
+      (a.company ? " · " + a.company : "") + " · " + fmtDate(a.created_at);
     info.appendChild(title);
     info.appendChild(meta);
     row.appendChild(info);
@@ -385,7 +389,7 @@
 
   function accountRow(a) {
     var row = document.createElement("div");
-    row.className = "rbc-row";
+    row.className = "acc-row";
     var info = document.createElement("div");
     info.className = "rbc-row-info";
     var title = document.createElement("div");
@@ -393,17 +397,18 @@
     title.textContent = a.email + (a.is_admin ? " (admin)" : "");
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : a.account_type === "supervisor" ? "Railroad supervisor" : "Closure company") +
-      (a.company ? " · " + a.company : "") + (a.company_lead ? " · company lead" : "") + " · " + (a.status || "pending") +
-      (a.created_at ? " · " + fmtDate(a.created_at) : "");
+    var bits = [];
+    if (!a.is_admin) bits.push(typeLabel(a.account_type));
+    if (a.company) bits.push(a.company);
+    if (a.company_lead) bits.push("company lead");
+    bits.push(a.status || "pending");
+    if (a.created_at) bits.push(fmtDate(a.created_at));
+    meta.textContent = bits.join(" · ");
     info.appendChild(title);
     info.appendChild(meta);
     row.appendChild(info);
-    var actions = document.createElement("div");
-    actions.className = "rpc-row-actions";
-    actions.appendChild(makeBtn(a.company_lead ? "Remove company lead" : "Make company lead", function () { setCompanyLead(a, !a.company_lead); }));
-    actions.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
-    row.appendChild(actions);
+    var controls = document.createElement("div");
+    controls.className = "acc-row-actions";
     var groupInput = document.createElement("input");
     groupInput.type = "text";
     groupInput.className = "acc-group-input";
@@ -417,9 +422,13 @@
       if (v === (a.group_name || "")) return;
       setGroup(a, v);
     });
-    row.insertBefore(groupInput, actions);
+    controls.appendChild(groupInput);
+    controls.appendChild(makeBtn(a.company_lead ? "Remove company lead" : "Make company lead", function () { setCompanyLead(a, !a.company_lead); }));
+    controls.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
+    row.appendChild(controls);
     return row;
   }
+
 
   function setGroup(a, value) {
     var g = String(value || "").trim().slice(0, 60) || null;
@@ -691,7 +700,7 @@
     signedIn.hidden = false;
     var statusEl = byId("accStatus");
     var email = (acct && acct.email) || (state.session.user && state.session.user.email) || "";
-    var typeText = acct && acct.account_type === "agency" ? "State / county agency" : acct && acct.account_type === "office" ? "Railroad office" : acct && acct.account_type === "supervisor" ? "Railroad supervisor" : "Closure company";
+    var typeText = acct ? (acct.is_admin ? "admin" : typeLabel(acct.account_type)) : "";
     var statusText = "";
     if (!acct) {
       statusText = "Signed in as " + email + ". Loading your account\u2026";

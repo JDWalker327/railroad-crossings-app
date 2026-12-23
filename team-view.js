@@ -253,10 +253,12 @@
     var signed = !!(cur && cur.session && cur.session.user && !cur.needsPassword);
     var teamEl = byId("accTeam");
     var officeEl = byId("accOffice");
+    var officeBtn = byId("officeBtn");
     var showTeam = !!(signed && acct && (acct.company_lead || acct.is_admin));
     var showOffice = !!(signed && acct && (acct.account_type === "office" || acct.account_type === "supervisor" || acct.is_admin));
     if (teamEl) teamEl.hidden = !showTeam;
     if (officeEl) officeEl.hidden = !showOffice;
+    if (officeBtn) officeBtn.hidden = !showOffice;
     if (showTeam) {
       var key = (acct.id || "") + "|" + (acct.company || "");
       if (force || key !== loadedKey) { loadedKey = key; loadTeam(acct); }
@@ -273,9 +275,34 @@
     }
   }
 
+  function openOffice() {
+    var m = byId("officeModal");
+    if (m) m.style.display = "flex";
+    loadSubs();
+    var dateEl = byId("accOfficeDate");
+    if (dateEl && !dateEl.value) {
+      var d = new Date();
+      dateEl.value = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    }
+  }
+
+  function closeOffice() {
+    var m = byId("officeModal");
+    if (m) m.style.display = "none";
+  }
+
   function start() {
     var form = byId("accOfficeForm");
     if (form) form.addEventListener("submit", function (e) { e.preventDefault(); loadOffice(); });
+    var officeBtn = byId("officeBtn");
+    if (officeBtn) officeBtn.addEventListener("click", openOffice);
+    var officeClose = byId("officeClose");
+    if (officeClose) officeClose.addEventListener("click", closeOffice);
+    var officeModal = byId("officeModal");
+    if (officeModal) officeModal.addEventListener("click", function (e) { if (e.target === officeModal) closeOffice(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && officeModal && officeModal.style.display !== "none") closeOffice();
+    });
     var btn = byId("accountBtn");
     if (btn) btn.addEventListener("click", function () { setTimeout(function () { update(true); }, 0); });
     var addForm = byId("accAddForm");

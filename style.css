@@ -1125,6 +1125,10 @@ body.map-modal-open {
 #accAddForm input[type="email"], #accAddForm input[type="text"], #accAddForm select { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
 #accAddBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
 #accAddMsg, #accListMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
+#accOfficeForm label { display: block; font-size: 13px; font-weight: 600; margin-top: 10px; }
+#accOfficeForm input[type="text"], #accOfficeForm input[type="date"] { width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 15px; margin-top: 4px; }
+#accOfficeBtn { margin-top: 14px; width: 100%; padding: 11px; border: 0; border-radius: 8px; background: #b45309; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+#accOfficeMsg { font-size: 13px; margin-top: 8px; color: #555; min-height: 18px; }
 .acc-viewas-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 4500; display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; background: #b45309; color: #fff; font-size: 13px; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
 .acc-viewas-bar[hidden] { display: none; }
 .acc-viewas-bar button { padding: 6px 10px; border: 0; border-radius: 6px; background: #fff; color: #9a3412; font-size: 12px; font-weight: 700; cursor: pointer; }
@@ -1162,5 +1166,8 @@ body.map-modal-open {
 .acc-group-filter label { margin: 0; font-size: 12px; color: #555; }
 .acc-group-filter select { flex: 1; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; background: #fff; color: #111; }
 .acc-group-input { width: 110px; padding: 5px 7px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 12px; background: #fff; color: #111; }
+.acc-row { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
+.acc-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.acc-row-actions .acc-group-input { flex: 1 1 120px; width: auto; min-width: 90px; }
 .rpc-notify-groups { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
 .rpc-notify-group-btn { padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #1d4ed8; font-size: 12px; font-weight: 700; cursor: pointer; }

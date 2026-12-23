@@ -494,8 +494,16 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <div id="accTeamMsg" aria-live="polite"></div>
       </div>
 
+  </div>
+
+  <!-- Subdivision closures modal -->
+  <div id="officeModal" class="rbc-modal" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="officeTitle">
+    <div class="rbc-modal-inner">
+      <div class="rbc-modal-header">
+        <h2 id="officeTitle">Closures by subdivision</h2>
+        <button id="officeClose" class="rbc-close" type="button" aria-label="Close">&times;</button>
+      </div>
       <div id="accOffice" hidden>
-        <h3>Closures by subdivision</h3>
         <form id="accOfficeForm">
           <label for="accOfficeSub">Subdivision</label>
           <input id="accOfficeSub" list="accOfficeSubs" type="text" autocomplete="off" placeholder="e.g. Livonia Sub">
@@ -547,6 +555,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <p>&copy; 2026 MJ Construction. All rights reserved.</p>
     <div class="account-bar">
       <button id="accountBtn" type="button" class="account-btn">Account</button>
+      <button id="officeBtn" type="button" class="account-btn" hidden>Closures by subdivision</button>
       <span id="accountBarStatus" class="account-bar-status"></span>
     </div>
     <button id="switchAccountBtn" type="button"
