@@ -433,9 +433,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
           <select id="accAddType">
             <option value="contractor">Closure company (Track Source, railroad contractors)</option>
             <option value="agency">State or county agency (free)</option>
+            <option value="office">Railroad office (view closures by subdivision)</option>
           </select>
           <label for="accAddCompany">Company or agency name (optional)</label>
           <input id="accAddCompany" type="text" maxlength="80" placeholder="e.g. Track Source">
+          <label class="rbc-check"><input id="accAddLead" type="checkbox"> Company lead — can see everyone at this company</label>
           <label for="accAddPw">Password (8+ characters, give it to them)</label>
           <input id="accAddPw" type="text" autocomplete="off" minlength="8" placeholder="e.g. a temporary password">
           <label class="rbc-check"><input id="accAddAdmin" type="checkbox"> Make this person an admin</label>
@@ -446,6 +448,28 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <h3>All accounts</h3>
         <div id="accList"></div>
         <div id="accListMsg" aria-live="polite"></div>
+      </div>
+
+      <div id="accTeam" hidden>
+        <h3>My company's crew</h3>
+        <p class="rbc-note">Everyone at your company. Tap a person to see the closures they posted and the permits they requested.</p>
+        <div id="accTeamList"></div>
+        <div id="accTeamDetail"></div>
+        <div id="accTeamMsg" aria-live="polite"></div>
+      </div>
+
+      <div id="accOffice" hidden>
+        <h3>Closures by subdivision</h3>
+        <form id="accOfficeForm">
+          <label for="accOfficeSub">Subdivision</label>
+          <input id="accOfficeSub" list="accOfficeSubs" type="text" autocomplete="off" placeholder="e.g. Livonia Sub">
+          <datalist id="accOfficeSubs"></datalist>
+          <label for="accOfficeDate">Date</label>
+          <input id="accOfficeDate" type="date">
+          <button id="accOfficeBtn" type="submit">Show closures</button>
+        </form>
+        <div id="accOfficeList"></div>
+        <div id="accOfficeMsg" aria-live="polite"></div>
       </div>
     </div>
   </div>
@@ -479,6 +503,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
   <script src="app.js"></script>
   <script src="blocked-crossings.js"></script>
   <script src="accounts.js"></script>
+  <script src="team-view.js"></script>
   <script src="planned-closures.js"></script>
 
   <footer style="text-align:center; margin-top:20px;">

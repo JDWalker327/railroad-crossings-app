@@ -806,6 +806,8 @@
         city: (info && info.city) || "",
         state: (info && info.state) || "",
         railroad: (info && info.railroad) || "",
+        subdivision: (info && info.subdivision) || "",
+        milepost: (info && info.milepost) || "",
         lat: info && info.lat != null ? info.lat : null,
         lon: info && info.lon != null ? info.lon : null,
         road_type: roadType,

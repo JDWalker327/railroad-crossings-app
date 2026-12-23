@@ -140,6 +140,7 @@
   function canPost() {
     var a = state.account;
     if (!state.session || !a) return false;
+    if (a.account_type === "office") return false;
     return !!a.is_admin || a.status === "approved";
   }
 
@@ -147,7 +148,7 @@
     var user = session.user || {};
     var meta = user.user_metadata || {};
     var email = String(user.email || "").toLowerCase();
-    var type = meta.account_type === "agency" ? "agency" : "contractor";
+    var type = ["contractor", "agency", "office"].indexOf(meta.account_type) >= 0 ? meta.account_type : "contractor";
     var company = meta.company || (pending && pending.company) || null;
     var row = {
       id: user.id,
@@ -350,6 +351,17 @@
   }
 
   // ── Admin: add a user, view the app as another account ──
+  function setCompanyLead(a, value) {
+    return token().then(function (t) {
+      return rest(TABLE + "?id=eq." + encodeURIComponent(a.id), {
+        method: "PATCH", prefer: "return=representation",
+        body: { company_lead: !!value, updated_at: new Date().toISOString() }
+      }, t);
+    }).then(function () { loadAccounts(); }).catch(function (err) {
+      setMsg("accListMsg", "Could not update: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+
   function accountRow(a) {
     var row = document.createElement("div");
     row.className = "rbc-row";
@@ -360,14 +372,15 @@
     title.textContent = a.email + (a.is_admin ? " (admin)" : "");
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = (a.account_type === "agency" ? "State / county agency" : "Closure company") +
-      (a.company ? " · " + a.company : "") + " · " + (a.status || "pending") +
+    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : "Closure company") +
+      (a.company ? " · " + a.company : "") + (a.company_lead ? " · company lead" : "") + " · " + (a.status || "pending") +
       (a.created_at ? " · " + fmtDate(a.created_at) : "");
     info.appendChild(title);
     info.appendChild(meta);
     row.appendChild(info);
     var actions = document.createElement("div");
     actions.className = "rpc-row-actions";
+    actions.appendChild(makeBtn(a.company_lead ? "Remove company lead" : "Make company lead", function () { setCompanyLead(a, !a.company_lead); }));
     actions.appendChild(makeBtn("View as", function () { loginAs(a.email); }));
     row.appendChild(actions);
     return row;
@@ -398,7 +411,7 @@
     });
   }
 
-  function addUser(email, type, company, makeAdmin, password) {
+  function addUser(email, type, company, makeAdmin, password, companyLead) {
     return apiPost({
       action: "add",
       email: email,
@@ -406,6 +419,7 @@
       account_type: type,
       company: company,
       is_admin: !!makeAdmin,
+      company_lead: !!companyLead,
       origin: window.location.origin
     }).then(function (res) {
       loadPending();
@@ -525,12 +539,13 @@
     signedIn.hidden = false;
     var statusEl = byId("accStatus");
     var email = (acct && acct.email) || (state.session.user && state.session.user.email) || "";
-    var typeText = acct && acct.account_type === "agency" ? "State / county agency" : "Closure company";
+    var typeText = acct && acct.account_type === "agency" ? "State / county agency" : acct && acct.account_type === "office" ? "Railroad office" : "Closure company";
     var statusText = "";
     if (!acct) {
       statusText = "Signed in as " + email + ". Loading your account\u2026";
     } else if (acct.status === "approved" || acct.is_admin) {
-      statusText = "Signed in as " + email + ". Approved (" + typeText + ") \u2014 you can post closures.";
+      statusText = "Signed in as " + email + ". Approved (" + typeText + ") \u2014 " +
+        (acct.account_type === "office" ? "you can view closures by subdivision." : "you can post closures.");
     } else if (acct.status === "suspended") {
       statusText = "Signed in as " + email + ". This account is suspended.";
     } else {
@@ -711,6 +726,7 @@
       var companyEl = byId("accAddCompany");
       var adminEl = byId("accAddAdmin");
       var pwEl = byId("accAddPw");
+      var leadEl = byId("accAddLead");
       var email = emailEl ? emailEl.value.trim() : "";
       var type = typeEl ? typeEl.value : "contractor";
       var company = companyEl ? companyEl.value.trim() : "";
@@ -724,12 +740,13 @@
         return;
       }
       setMsg("accAddMsg", "Adding " + email + "…");
-      addUser(email, type, company, adminEl && adminEl.checked, password).then(function (res) {
+      addUser(email, type, company, adminEl && adminEl.checked, password, leadEl && leadEl.checked).then(function (res) {
         setMsg("accAddMsg", "Added " + email + " as approved. They sign in with the password you chose.");
         if (emailEl) emailEl.value = "";
         if (companyEl) companyEl.value = "";
         if (pwEl) pwEl.value = "";
         if (adminEl) adminEl.checked = false;
+        if (leadEl) leadEl.checked = false;
       }).catch(function (err) {
         setMsg("accAddMsg", "Could not add: " + (err && err.message ? err.message : String(err)));
       });

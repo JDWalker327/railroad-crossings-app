@@ -88,9 +88,10 @@ async function handle(req, res) {
   if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ error: "A valid email address is required." });
 
   if (action === "add") {
-    const accountType = body.account_type === "agency" ? "agency" : "contractor";
+    const accountType = ["contractor", "agency", "office"].indexOf(body.account_type) >= 0 ? body.account_type : "contractor";
     const company = typeof body.company === "string" && body.company.trim() ? body.company.trim().slice(0, 80) : null;
     const makeAdmin = !!body.is_admin;
+    const companyLead = !!body.company_lead;
     const password = typeof body.password === "string" ? body.password : "";
     if (password.length < 8) return res.status(400).json({ error: "Choose a password of at least 8 characters." });
 
@@ -132,7 +133,7 @@ async function handle(req, res) {
     const upd = await svcJson("/rest/v1/accounts?id=eq." + encodeURIComponent(user.id), {
       method: "PATCH",
       prefer: "return=representation",
-      body: { status: "approved", account_type: accountType, company, is_admin: makeAdmin, updated_at: new Date().toISOString() }
+      body: { status: "approved", account_type: accountType, company, is_admin: makeAdmin, company_lead: companyLead, updated_at: new Date().toISOString() }
     });
     if (!upd.ok) return res.status(502).json({ error: "Could not approve the account: " + errText(upd) });
 
