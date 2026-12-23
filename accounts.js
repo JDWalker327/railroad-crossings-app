@@ -512,7 +512,7 @@
     else if (r.error) parts.push("RevenueCat error: " + r.error);
     else {
       var rcCount = subList.filter(function (s) { return s && s.source === "revenuecat"; }).length;
-      parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + rcCount + " subscribed");
+      parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + rcCount + " subscribed" + (r.no_email ? " (" + r.no_email + " no email)" : ""));
     }
     return parts.join(" \u00b7 ");
   }
@@ -539,10 +539,10 @@
     info.className = "rbc-row-info";
     var title = document.createElement("div");
     title.className = "rbc-row-title";
-    title.textContent = email;
+    title.textContent = s.no_email ? "RevenueCat customer " + email : email;
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = "subscribed (" + (s.status || "active") + ") \u00b7 no account yet";
+    meta.textContent = "subscribed (" + (s.status || "active") + ") \u00b7 " + (s.no_email ? "no email on file" : "no account yet");
     info.appendChild(title);
     info.appendChild(meta);
     row.appendChild(info);
@@ -552,7 +552,7 @@
     companyInput.type = "text";
     companyInput.className = "acc-group-input";
     companyInput.setAttribute("list", "accCompanyNames");
-    companyInput.setAttribute("aria-label", "Company for " + email);
+    companyInput.setAttribute("aria-label", "Company for " + (s.no_email ? "RevenueCat customer " + email : email));
     companyInput.placeholder = "Company";
     companyInput.maxLength = 80;
     companyInput.value = subCompanies[email] || "";
@@ -675,6 +675,7 @@
         // Subscriber discovery can be slow, so the accounts show right away
         // and the subscribers are merged in when they arrive.
         var scannedTotal = 0;
+        var noEmailTotal = 0;
         var seenSubs = {};
         var step = function (cursor) {
           return apiPostTo("/api/admin-subscribers", cursor ? { cursor: cursor } : {}, t).then(function (data) {
@@ -691,7 +692,9 @@
               subSources = data.sources;
               subSources.revenuecat = subSources.revenuecat || {};
               scannedTotal += subSources.revenuecat.scanned || 0;
+              noEmailTotal += subSources.revenuecat.no_email || 0;
               subSources.revenuecat.scanned = scannedTotal;
+              subSources.revenuecat.no_email = noEmailTotal;
             }
             subList.sort(function (a, b) { return String(a.email).localeCompare(String(b.email)); });
             fillGroupControls(allAccounts);

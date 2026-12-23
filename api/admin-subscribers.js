@@ -118,7 +118,11 @@ async function revenueCatPage(cursor, deadline) {
         const h2 = ((attrs && attrs.items) || []).find(function (a) { return a && /email/i.test(String(a.name || a.key || "")) && a.value; });
         if (h2) email = String(h2.value).trim().toLowerCase();
       }
-      if (email) out.set(email, "active");
+      // Customers with an active entitlement but no email on file (for example
+      // anonymous Play / App Store buyers) are kept, keyed by their RevenueCat
+      // customer id, so they still show up in the list.
+      const rowKey = email || String(cust.id || "");
+      if (rowKey) out.set(rowKey, { status: "active", no_email: !email });
     }
     next = data && data.next_page ? abs(data.next_page) : "";
   }
@@ -142,7 +146,7 @@ module.exports = async function handler(req, res) {
     const subscribers = new Map(); // email -> { status, source }
     const sources = {
       stripe: { ok: true, count: 0, error: null },
-      revenuecat: { configured: false, ok: true, count: 0, error: null, scanned: 0 },
+      revenuecat: { configured: false, ok: true, count: 0, error: null, scanned: 0, no_email: 0 },
       registry: { ok: true, count: 0, error: null }
     };
     let nextCursor = "";
@@ -198,10 +202,15 @@ module.exports = async function handler(req, res) {
       const rc = await revenueCatPage(cursor, Date.now() + 6000);
       sources.revenuecat.configured = rc.configured;
       sources.revenuecat.scanned = rc.scanned || 0;
-      rc.emails.forEach(function (status, email) {
-        if (!subscribers.has(email)) subscribers.set(email, { status: status, source: "revenuecat" });
+      let noEmail = 0;
+      rc.emails.forEach(function (info, key) {
+        if (info && info.no_email) noEmail++;
+        if (!subscribers.has(key)) {
+          subscribers.set(key, { status: (info && info.status) || "active", source: "revenuecat", no_email: !!(info && info.no_email) });
+        }
       });
       sources.revenuecat.count = rc.emails.size;
+      sources.revenuecat.no_email = noEmail;
       nextCursor = rc.next || "";
     } catch (error) {
       sources.revenuecat.configured = true;
@@ -210,7 +219,7 @@ module.exports = async function handler(req, res) {
     }
 
     const list = Array.from(subscribers.entries())
-      .map(function (e) { return { email: e[0], status: e[1].status, source: e[1].source }; })
+      .map(function (e) { return { email: e[0], status: e[1].status, source: e[1].source, no_email: !!e[1].no_email }; })
       .sort(function (a, b) { return a.email.localeCompare(b.email); });
 
     return res.status(200).json({ subscribers: list, sources: sources, next_cursor: nextCursor });
