@@ -22,12 +22,11 @@ Admins manage users right in the app: **Account → Add a user**.
 ## Adding someone
 
 1. Open **Account** on the app (as admin). Under **Add a user**, enter their
-   email, pick **Closure company** or **State or county agency**, type the
-   company name, and tap **Add user**.
-2. No email is sent. Their account is created and approved right away. They
-   sign in themselves on the app: enter their email, tap "First time signing
-   in, or forgot your password?", enter the 6-digit code from their email, and
-   choose a password.
+   email, choose a password for them, pick **Closure company** or
+   **State or county agency**, type the company name, and tap **Add user**.
+2. No email is sent. Their account is created and approved right away with
+   that password. Give them the email and password; they sign in with them on
+   the app and can change the password once signed in.
 
 A .gov or .us agency address is approved automatically on first sign-in too,
 so county and state staff can sign in on their own with no invite.

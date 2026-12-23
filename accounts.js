@@ -398,10 +398,11 @@
     });
   }
 
-  function addUser(email, type, company, makeAdmin) {
+  function addUser(email, type, company, makeAdmin, password) {
     return apiPost({
       action: "add",
       email: email,
+      password: password,
       account_type: type,
       company: company,
       is_admin: !!makeAdmin,
@@ -709,18 +710,25 @@
       var typeEl = byId("accAddType");
       var companyEl = byId("accAddCompany");
       var adminEl = byId("accAddAdmin");
+      var pwEl = byId("accAddPw");
       var email = emailEl ? emailEl.value.trim() : "";
       var type = typeEl ? typeEl.value : "contractor";
       var company = companyEl ? companyEl.value.trim() : "";
+      var password = pwEl ? pwEl.value : "";
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         setMsg("accAddMsg", "Enter a valid email address.");
         return;
       }
+      if (password.length < 8) {
+        setMsg("accAddMsg", "Choose a password of at least 8 characters.");
+        return;
+      }
       setMsg("accAddMsg", "Adding " + email + "…");
-      addUser(email, type, company, adminEl && adminEl.checked).then(function (res) {
-        setMsg("accAddMsg", "Added " + email + " as approved. They can sign in with their email now.");
+      addUser(email, type, company, adminEl && adminEl.checked, password).then(function (res) {
+        setMsg("accAddMsg", "Added " + email + " as approved. They sign in with the password you chose.");
         if (emailEl) emailEl.value = "";
         if (companyEl) companyEl.value = "";
+        if (pwEl) pwEl.value = "";
         if (adminEl) adminEl.checked = false;
       }).catch(function (err) {
         setMsg("accAddMsg", "Could not add: " + (err && err.message ? err.message : String(err)));

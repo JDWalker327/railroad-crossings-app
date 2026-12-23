@@ -91,23 +91,32 @@ async function handle(req, res) {
     const accountType = body.account_type === "agency" ? "agency" : "contractor";
     const company = typeof body.company === "string" && body.company.trim() ? body.company.trim().slice(0, 80) : null;
     const makeAdmin = !!body.is_admin;
+    const password = typeof body.password === "string" ? body.password : "";
+    if (password.length < 8) return res.status(400).json({ error: "Choose a password of at least 8 characters." });
 
     const existing = await svcJson("/rest/v1/accounts?select=id&email=eq." + encodeURIComponent(email));
     if (existing.ok && Array.isArray(existing.data) && existing.data.length) {
       return res.status(409).json({ error: "That email already has an account." });
     }
 
-    // Create the auth user directly. No email is sent: the person signs in
-    // themselves with their email (code, then choose a password).
+    // Create the auth user directly with the password the admin picked. No
+    // email is sent, so the person signs in with that password right away
+    // (and can change it once signed in).
     let user = await findAuthUser(email);
     const invited = false;
     if (!user) {
       const created = await svcJson("/auth/v1/admin/users", {
         method: "POST",
-        body: { email, email_confirm: true, user_metadata: { account_type: accountType, company } }
+        body: { email, password, email_confirm: true, user_metadata: { account_type: accountType, company } }
       });
       if (!created.ok) return res.status(created.status === 422 ? 409 : 502).json({ error: "Could not create " + email + ": " + errText(created) });
       user = created.data;
+    } else {
+      const setPw = await svcJson("/auth/v1/admin/users/" + encodeURIComponent(user.id), {
+        method: "PUT",
+        body: { password, email_confirm: true }
+      });
+      if (!setPw.ok) return res.status(502).json({ error: "Could not set the password: " + errText(setPw) });
     }
     if (!user || !user.id) return res.status(502).json({ error: "Could not create the user." });
 
