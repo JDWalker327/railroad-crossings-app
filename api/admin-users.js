@@ -141,10 +141,32 @@ async function handle(req, res) {
   }
 
   if (action === "login-as") {
-    const gen = await svcJson("/auth/v1/admin/generate_link", {
+    let gen = await svcJson("/auth/v1/admin/generate_link", {
       method: "POST",
       body: { type: "magiclink", email }
     });
+    if (!gen.ok) {
+      // A paying subscriber may not have signed in yet, so they have no login
+      // to switch to. Create one from their subscriber record so an admin can
+      // still preview the app from their side.
+      const existing = await findAuthUser(email);
+      if (!existing) {
+        const subRes = await svcJson("/rest/v1/subscriber_companies?select=account_type,company&email=eq." + encodeURIComponent(email));
+        const sub = Array.isArray(subRes.data) ? subRes.data[0] : null;
+        const meta = {};
+        if (sub && sub.account_type) meta.account_type = sub.account_type;
+        if (sub && sub.company) meta.company = sub.company;
+        const created = await svcJson("/auth/v1/admin/users", {
+          method: "POST",
+          body: { email, email_confirm: true, user_metadata: meta }
+        });
+        if (!created.ok) return res.status(502).json({ error: "Could not sign in as " + email + ": " + errText(created) });
+      }
+      gen = await svcJson("/auth/v1/admin/generate_link", {
+        method: "POST",
+        body: { type: "magiclink", email }
+      });
+    }
     if (!gen.ok) return res.status(gen.status === 422 ? 404 : 502).json({ error: "Could not sign in as " + email + ": " + errText(gen) });
     const tokenHash = gen.data && (gen.data.hashed_token || (gen.data.properties && gen.data.properties.hashed_token));
     if (!tokenHash) return res.status(502).json({ error: "No sign-in token returned." });

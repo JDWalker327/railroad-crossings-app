@@ -641,6 +641,9 @@
     controls.appendChild(groupInput);
     controls.appendChild(makeBtn(prof.company_lead ? "Remove company lead" : "Make company lead", function () { setSubscriberLead(email, !prof.company_lead); }));
     controls.appendChild(makeBtn(prof.notify_closures ? "Notifications: ON" : "Notify on closures", function () { setSubscriberNotify(email, !prof.notify_closures); }));
+    if (!s.no_email && email.indexOf("@") > 0) {
+      controls.appendChild(makeBtn("View as", function () { loginAs(email); }));
+    }
     row.appendChild(controls);
     return row;
   }

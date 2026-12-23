@@ -163,22 +163,37 @@
     mine.forEach(function (c) { detail.appendChild(closureRow(c)); });
   }
 
+  function companyKey(v) {
+    return String(v || "").toLowerCase().replace(/\s+/g, " ").trim()
+      .replace(/[\s,.]+(llc|inc|incorporated|co|company|corp|corporation|ltd|limited)\.?$/, "").trim();
+  }
+
   function loadTeam(acct) {
     var msg = byId("accTeamMsg");
     if (msg) msg.textContent = "";
     var company = acct.company || "";
+    var key = companyKey(company);
     team.openId = "";
-    if (!company) {
+    var note = byId("accTeamNote");
+    if (note) note.textContent = company
+      ? "Everyone at " + company + ". Tap a person to see the closures they posted and the permits they requested."
+      : "Everyone at your company. Tap a person to see the closures they posted and the permits they requested.";
+    if (!key) {
       team.people = []; team.closures = [];
       renderTeam();
       if (msg) msg.textContent = "Add a company name to your account to see your crew.";
       return;
     }
-    rest("accounts?select=id,email,account_type,status,company,company_lead&company=ilike." +
-      encodeURIComponent(company) + "&order=email.asc&limit=200")
-      .then(function (people) {
-        team.people = Array.isArray(people) ? people : [];
-        var ids = team.people.map(function (p) { return p.id; });
+    // The database only returns this person's own row plus the people at
+    // their company. Match the company name here so small differences in
+    // spelling ("Track Source" vs "Track Source LLC") still show everyone.
+    rest("accounts?select=id,email,account_type,status,company,company_lead&order=email.asc&limit=200")
+      .then(function (rows) {
+        var people = (Array.isArray(rows) ? rows : []).filter(function (p) {
+          return p && (p.id === acct.id || companyKey(p.company) === key);
+        });
+        team.people = people;
+        var ids = people.map(function (p) { return p.id; });
         if (!ids.length) return [];
         return rest("planned_closures?select=" + CLOSURE_FIELDS + "&posted_by=in.(" + ids.join(",") +
           ")&order=closure_start.desc&limit=500");
@@ -186,6 +201,9 @@
       .then(function (rows) {
         team.closures = Array.isArray(rows) ? rows : [];
         renderTeam();
+        if (!team.people.length && msg) {
+          msg.textContent = "No one is listed under \"" + company + "\" yet. Check that the company name is spelled the same for everyone.";
+        }
       })
       .catch(function (err) {
         if (msg) msg.textContent = "Could not load your crew: " + (err && err.message ? err.message : String(err));
