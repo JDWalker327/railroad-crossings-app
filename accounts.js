@@ -510,7 +510,10 @@
     var r = subSources.revenuecat || {};
     if (!r.configured) parts.push("RevenueCat list not set up");
     else if (r.error) parts.push("RevenueCat error: " + r.error);
-    else parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + (r.count || 0) + " subscribed");
+    else {
+      var rcCount = subList.filter(function (s) { return s && s.source === "revenuecat"; }).length;
+      parts.push("RevenueCat scanned " + (r.scanned || 0) + (r.scanned === 1 ? " customer" : " customers") + ", " + rcCount + " subscribed");
+    }
     return parts.join(" \u00b7 ");
   }
 
@@ -671,14 +674,35 @@
         setMsg("accSubSummary", "Checking subscribers\u2026");
         // Subscriber discovery can be slow, so the accounts show right away
         // and the subscribers are merged in when they arrive.
-        return apiPostTo("/api/admin-subscribers", {}, t).then(function (data) {
-          subList = data && Array.isArray(data.subscribers) ? data.subscribers : [];
-          subSources = data && data.sources ? data.sources : null;
-          fillGroupControls(allAccounts);
-          fillCompanyControls();
-          renderAccounts();
-          setMsg("accSubSummary", subSummary());
-        }).catch(function (err) {
+        var scannedTotal = 0;
+        var seenSubs = {};
+        var step = function (cursor) {
+          return apiPostTo("/api/admin-subscribers", cursor ? { cursor: cursor } : {}, t).then(function (data) {
+            if (data && Array.isArray(data.subscribers)) {
+              data.subscribers.forEach(function (s) {
+                if (!s || !s.email) return;
+                var key = String(s.email).toLowerCase();
+                if (seenSubs[key]) return;
+                seenSubs[key] = true;
+                subList.push(s);
+              });
+            }
+            if (data && data.sources) {
+              subSources = data.sources;
+              subSources.revenuecat = subSources.revenuecat || {};
+              scannedTotal += subSources.revenuecat.scanned || 0;
+              subSources.revenuecat.scanned = scannedTotal;
+            }
+            subList.sort(function (a, b) { return String(a.email).localeCompare(String(b.email)); });
+            fillGroupControls(allAccounts);
+            fillCompanyControls();
+            renderAccounts();
+            setMsg("accSubSummary", subSummary());
+            var next = data && data.next_cursor ? data.next_cursor : "";
+            if (next) return step(next);
+          });
+        };
+        return step("").catch(function (err) {
           subError = err && err.message ? err.message : String(err);
           setMsg("accSubSummary", subSummary());
         });
