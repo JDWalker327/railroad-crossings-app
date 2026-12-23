@@ -148,7 +148,7 @@
     var user = session.user || {};
     var meta = user.user_metadata || {};
     var email = String(user.email || "").toLowerCase();
-    var type = ["contractor", "agency", "office"].indexOf(meta.account_type) >= 0 ? meta.account_type : "contractor";
+    var type = ["contractor", "agency", "office", "supervisor"].indexOf(meta.account_type) >= 0 ? meta.account_type : "contractor";
     var company = meta.company || (pending && pending.company) || null;
     var row = {
       id: user.id,
@@ -292,7 +292,7 @@
     title.textContent = a.email;
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = (a.account_type === "agency" ? "State / county agency" : "Closure company") +
+    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : a.account_type === "supervisor" ? "Railroad supervisor" : "Closure company") +
       (a.company ? " \u00b7 " + a.company : "") + " \u00b7 " + fmtDate(a.created_at);
     info.appendChild(title);
     info.appendChild(meta);
@@ -372,7 +372,7 @@
     title.textContent = a.email + (a.is_admin ? " (admin)" : "");
     var meta = document.createElement("div");
     meta.className = "rbc-row-meta";
-    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : "Closure company") +
+    meta.textContent = (a.account_type === "agency" ? "State / county agency" : a.account_type === "office" ? "Railroad office" : a.account_type === "supervisor" ? "Railroad supervisor" : "Closure company") +
       (a.company ? " · " + a.company : "") + (a.company_lead ? " · company lead" : "") + " · " + (a.status || "pending") +
       (a.created_at ? " · " + fmtDate(a.created_at) : "");
     info.appendChild(title);
@@ -539,7 +539,7 @@
     signedIn.hidden = false;
     var statusEl = byId("accStatus");
     var email = (acct && acct.email) || (state.session.user && state.session.user.email) || "";
-    var typeText = acct && acct.account_type === "agency" ? "State / county agency" : acct && acct.account_type === "office" ? "Railroad office" : "Closure company";
+    var typeText = acct && acct.account_type === "agency" ? "State / county agency" : acct && acct.account_type === "office" ? "Railroad office" : acct && acct.account_type === "supervisor" ? "Railroad supervisor" : "Closure company";
     var statusText = "";
     if (!acct) {
       statusText = "Signed in as " + email + ". Loading your account\u2026";

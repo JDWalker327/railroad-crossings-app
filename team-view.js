@@ -68,6 +68,7 @@
   }
   function typeText(t) {
     if (t === "office") return "Railroad office";
+    if (t === "supervisor") return "Railroad supervisor";
     if (t === "agency") return "State / county agency";
     return "Closure company";
   }
@@ -253,7 +254,7 @@
     var teamEl = byId("accTeam");
     var officeEl = byId("accOffice");
     var showTeam = !!(signed && acct && (acct.company_lead || acct.is_admin));
-    var showOffice = !!(signed && acct && (acct.account_type === "office" || acct.is_admin));
+    var showOffice = !!(signed && acct && (acct.account_type === "office" || acct.account_type === "supervisor" || acct.is_admin));
     if (teamEl) teamEl.hidden = !showTeam;
     if (officeEl) officeEl.hidden = !showOffice;
     if (showTeam) {

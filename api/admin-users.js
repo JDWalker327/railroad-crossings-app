@@ -88,7 +88,7 @@ async function handle(req, res) {
   if (!EMAIL_PATTERN.test(email)) return res.status(400).json({ error: "A valid email address is required." });
 
   if (action === "add") {
-    const accountType = ["contractor", "agency", "office"].indexOf(body.account_type) >= 0 ? body.account_type : "contractor";
+    const accountType = ["contractor", "agency", "office", "supervisor"].indexOf(body.account_type) >= 0 ? body.account_type : "contractor";
     const company = typeof body.company === "string" && body.company.trim() ? body.company.trim().slice(0, 80) : null;
     const makeAdmin = !!body.is_admin;
     const companyLead = !!body.company_lead;
