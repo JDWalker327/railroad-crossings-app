@@ -655,24 +655,33 @@
     return token().then(function (t) {
       return Promise.all([
         rest(TABLE + "?select=*&order=created_at.desc", {}, t),
-        rest("subscriber_companies?select=email,company", {}, t).catch(function () { return []; }),
-        apiPostTo("/api/admin-subscribers", {}, t).catch(function (err) {
+        rest("subscriber_companies?select=email,company", {}, t).catch(function () { return []; })
+      ]).then(function (out) {
+        allAccounts = Array.isArray(out[0]) ? out[0] : [];
+        subCompanies = {};
+        (Array.isArray(out[1]) ? out[1] : []).forEach(function (r) {
+          if (r && r.email) subCompanies[String(r.email).toLowerCase()] = r.company || "";
+        });
+        subList = [];
+        subSources = null;
+        fillGroupControls(allAccounts);
+        fillCompanyControls();
+        renderAccounts();
+        setMsg("accSubSummary", "Checking subscribers\u2026");
+        // Subscriber discovery can be slow, so the accounts show right away
+        // and the subscribers are merged in when they arrive.
+        return apiPostTo("/api/admin-subscribers", {}, t).then(function (data) {
+          subList = data && Array.isArray(data.subscribers) ? data.subscribers : [];
+          subSources = data && data.sources ? data.sources : null;
+          fillGroupControls(allAccounts);
+          fillCompanyControls();
+          renderAccounts();
+          setMsg("accSubSummary", subSummary());
+        }).catch(function (err) {
           subError = err && err.message ? err.message : String(err);
-          return null;
-        })
-      ]);
-    }).then(function (out) {
-      allAccounts = Array.isArray(out[0]) ? out[0] : [];
-      subCompanies = {};
-      (Array.isArray(out[1]) ? out[1] : []).forEach(function (r) {
-        if (r && r.email) subCompanies[String(r.email).toLowerCase()] = r.company || "";
+          setMsg("accSubSummary", subSummary());
+        });
       });
-      subList = out[2] && Array.isArray(out[2].subscribers) ? out[2].subscribers : [];
-      subSources = out[2] && out[2].sources ? out[2].sources : null;
-      fillGroupControls(allAccounts);
-      fillCompanyControls();
-      renderAccounts();
-      setMsg("accSubSummary", subSummary());
     }).catch(function (err) {
       box.innerHTML = "";
       var p = document.createElement("p");

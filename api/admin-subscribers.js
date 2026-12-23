@@ -90,31 +90,42 @@ async function revenueCatSubscribers() {
   const out = new Map();
   const base = RC_ORIGIN + "/v2/projects/" + encodeURIComponent(projectId);
   const abs = function (p) { return String(p).startsWith("http") ? p : RC_ORIGIN + (String(p).startsWith("/v2/") ? "" : "/v2") + p; };
+  const deadline = Date.now() + 7000;
+
+  // 1. Collect customer ids (100 per page).
+  const ids = [];
   let next = base + "/customers?limit=100";
-  for (let page = 0; page < 20 && next; page++) {
+  for (let page = 0; page < 10 && next && Date.now() < deadline; page++) {
     const data = await rcGet(next, key);
     for (const cust of (data && data.items) || []) {
       const id = String(cust && cust.id ? cust.id : "");
-      if (!id) continue;
-      let email = EMAIL_PATTERN.test(id) ? id.toLowerCase() : "";
-      const subs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/subscriptions?limit=20", key).catch(function () { return null; });
-      const active = subs && (subs.items || []).find(function (s) {
-        return s && (s.gives_access === true || LISTED_STATUSES[s.status]);
-      });
-      if (!active) continue;
-      if (!email) {
-        const attrs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/attributes?limit=50", key).catch(function () { return null; });
-        const hit = ((attrs && attrs.items) || []).find(function (a) { return a && /email/i.test(String(a.key || a.name || "")) && a.value; });
-        if (hit) email = String(hit.value).trim().toLowerCase();
-      }
-      if (!email) continue;
-      out.set(email, active.status || "active");
+      if (id) ids.push(id);
     }
     next = data && data.next_page ? abs(data.next_page) : "";
   }
+
+  // 2. Check each customer's subscriptions in small parallel batches, stopping
+  //    at the time budget so the request stays fast.
+  for (let i = 0; i < ids.length && Date.now() < deadline; i += 10) {
+    await Promise.all(ids.slice(i, i + 10).map(async function (id) {
+      try {
+        const subs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/subscriptions?limit=20", key);
+        const active = ((subs && subs.items) || []).find(function (s) {
+          return s && (s.gives_access === true || LISTED_STATUSES[s.status]);
+        });
+        if (!active) return;
+        let email = EMAIL_PATTERN.test(id) ? id.toLowerCase() : "";
+        if (!email) {
+          const attrs = await rcGet(base + "/customers/" + encodeURIComponent(id) + "/attributes?limit=50", key).catch(function () { return null; });
+          const hit = ((attrs && attrs.items) || []).find(function (a) { return a && /email/i.test(String(a.key || a.name || "")) && a.value; });
+          if (hit) email = String(hit.value).trim().toLowerCase();
+        }
+        if (email) out.set(email, active.status || "active");
+      } catch (e) {}
+    }));
+  }
   return { configured: true, emails: out };
 }
-
 module.exports = async function handler(req, res) {
   try {
     if (req.method !== "POST") {
