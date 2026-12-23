@@ -718,9 +718,7 @@
       }
       setMsg("accAddMsg", "Adding " + email + "…");
       addUser(email, type, company, adminEl && adminEl.checked).then(function (res) {
-        setMsg("accAddMsg", res && res.invited
-          ? "Added " + email + " as approved. An invite email is on its way."
-          : "Added " + email + " as approved.");
+        setMsg("accAddMsg", "Added " + email + " as approved. They can sign in with their email now.");
         if (emailEl) emailEl.value = "";
         if (companyEl) companyEl.value = "";
         if (adminEl) adminEl.checked = false;

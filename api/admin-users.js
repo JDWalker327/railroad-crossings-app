@@ -97,17 +97,17 @@ async function handle(req, res) {
       return res.status(409).json({ error: "That email already has an account." });
     }
 
-    // Create the auth user (and send the invite email) unless they already have one.
+    // Create the auth user directly. No email is sent: the person signs in
+    // themselves with their email (code, then choose a password).
     let user = await findAuthUser(email);
-    let invited = false;
+    const invited = false;
     if (!user) {
-      const inviteBody = { email, data: { account_type: accountType, company } };
-      const origin = typeof body.origin === "string" && /^https:\/\//.test(body.origin) ? body.origin : null;
-      if (origin) inviteBody.redirect_to = origin;
-      const inv = await svcJson("/auth/v1/invite", { method: "POST", body: inviteBody });
-      if (!inv.ok) return res.status(inv.status === 422 ? 409 : 502).json({ error: "Could not invite " + email + ": " + errText(inv) });
-      user = inv.data;
-      invited = true;
+      const created = await svcJson("/auth/v1/admin/users", {
+        method: "POST",
+        body: { email, email_confirm: true, user_metadata: { account_type: accountType, company } }
+      });
+      if (!created.ok) return res.status(created.status === 422 ? 409 : 502).json({ error: "Could not create " + email + ": " + errText(created) });
+      user = created.data;
     }
     if (!user || !user.id) return res.status(502).json({ error: "Could not create the user." });
 
