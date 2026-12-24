@@ -58,3 +58,11 @@ To base64-encode the .p8 file:
   worth planning before App Store submission).
 - Every workflow run bumps the build number automatically; set the version
   number in the version_name input when you make a new release.
+
+## Push notifications (APNs)
+
+The build turns on the Push Notifications capability for the App ID, adds the
+`aps-environment` entitlement, installs `@capacitor/push-notifications` and
+bundles `push-native.js`, so the app registers for Apple push on first sign-in.
+Sending is done by `/api/send-push` on Vercel - see `docs/phone-alerts.md`
+for the one-time APNs key and Vercel environment variables.

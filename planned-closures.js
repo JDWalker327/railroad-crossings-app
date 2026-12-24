@@ -134,7 +134,7 @@
       ? window.RCAccounts.token()
       : Promise.resolve(null);
     return ready.then(function (t) {
-      return fetch("/api/send-push", {
+      return fetch((window.RC_API_BASE || "") + "/api/send-push", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + (t || "") },
         body: JSON.stringify(payload)

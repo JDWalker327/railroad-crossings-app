@@ -39,6 +39,30 @@ function setPlistBool(plist, key, value) {
   return plist.slice(0, nextTag) + `<${value}/>` + plist.slice(nextEnd);
 }
 
+function setPlistArray(plist, key, values) {
+  const tag = "<key>" + key + "</key>";
+  const block = tag + "\n\t<array>\n" + values.map(function (v) { return "\t\t<string>" + v + "</string>"; }).join("\n") + "\n\t</array>\n";
+  const i = plist.indexOf(tag);
+  if (i === -1) {
+    const end = plist.lastIndexOf("</dict>");
+    return plist.slice(0, end) + "\t" + block + plist.slice(end);
+  }
+  const close = plist.indexOf("</array>", i + tag.length);
+  return plist.slice(0, i) + block + plist.slice(close + "</array>".length + 1);
+}
+
+const ENTITLEMENTS = [
+  '<?xml version="1.0" encoding="UTF-8"?>',
+  '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+  '<plist version="1.0">',
+  '<dict>',
+  "\t<key>aps-environment</key>",
+  "\t<string>production</string>",
+  '</dict>',
+  '</plist>',
+  ""
+].join("\n");
+
 async function main() {
   const plistPath = path.join(APP_DIR, "Info.plist");
   let plist = fs.readFileSync(plistPath, "utf8");
@@ -47,7 +71,11 @@ async function main() {
   plist = setPlistString(plist, "CFBundleVersion", BUILD_NUMBER);
   plist = setPlistString(plist, "NSLocationWhenInUseUsageDescription", LOCATION_TEXT);
   plist = setPlistBool(plist, "ITSAppUsesNonExemptEncryption", false);
+  plist = setPlistArray(plist, "UIBackgroundModes", ["remote-notification"]);
   fs.writeFileSync(plistPath, plist);
+
+  // Push Notifications entitlement (APNs). fastlane points the target at it.
+  fs.writeFileSync(path.join(APP_DIR, "App.entitlements"), ENTITLEMENTS);
 
   const appiconDir = path.join(APP_DIR, "Assets.xcassets", "AppIcon.appiconset");
   fs.mkdirSync(appiconDir, { recursive: true });

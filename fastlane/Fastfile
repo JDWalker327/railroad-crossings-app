@@ -52,7 +52,7 @@ platform :ios do
     end
     sh("security set-key-partition-list -S apple-tool:,apple: -s -k #{keychain_password} #{keychain_path}")
 
-    sigh(api_key: api_key, app_identifier: ENV["BUNDLE_ID"])
+    sigh(api_key: api_key, app_identifier: ENV["BUNDLE_ID"], force: true)
 
     # Capacitor projects ship without a team - derive it from the imported
     # distribution identity so xcodebuild can resolve signing.
@@ -72,6 +72,7 @@ platform :ios do
       config.build_settings["CODE_SIGN_STYLE"] = "Manual"
       config.build_settings["CODE_SIGN_IDENTITY"] = "Apple Distribution"
       config.build_settings["DEVELOPMENT_TEAM"] = team_id
+      config.build_settings["CODE_SIGN_ENTITLEMENTS"] = "App/App.entitlements"
       config.build_settings["PROVISIONING_PROFILE_SPECIFIER"] = ENV["SIGH_NAME"]
       config.build_settings["PROVISIONING_PROFILE"] = ENV["SIGH_UUID"]
     end

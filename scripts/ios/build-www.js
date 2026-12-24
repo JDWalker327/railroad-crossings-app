@@ -7,7 +7,22 @@ const path = require("path");
 const ROOT = path.resolve(__dirname, "..", "..");
 const WWW = path.join(ROOT, "www");
 
-const FILES = ["index.html", "app.js", "style.css", "sw.js", "manifest.webmanifest", "privacy.html"];
+const FILES = [
+  "index.html",
+  "app.js",
+  "blocked-crossings.js",
+  "accounts.js",
+  "push.js",
+  "push-native.js",
+  "team-view.js",
+  "alerts.js",
+  "planned-closures.js",
+  "past-closures.js",
+  "style.css",
+  "sw.js",
+  "manifest.webmanifest",
+  "privacy.html"
+];
 const DIRS = ["icons", "images"];
 
 fs.rmSync(WWW, { recursive: true, force: true });

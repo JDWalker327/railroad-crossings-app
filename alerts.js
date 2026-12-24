@@ -157,6 +157,7 @@
         else if (navigator.clearAppBadge) navigator.clearAppBadge().catch(function () {});
       }
     } catch (e) {}
+    if (window.RCPushNative && window.RCPushNative.syncBadge) window.RCPushNative.syncBadge(n);
     var btn = byId("pcBtn");
     if (btn) {
       var b = btn.querySelector(".pc-count");
@@ -186,6 +187,8 @@
     list.innerHTML = "";
     alerts.forEach(function (a) { list.appendChild(alertRow(a)); });
   }
+
+  window.RCAlerts = { refresh: load };
 
   function start() {
     var openBtn = byId("alertBarOpen");

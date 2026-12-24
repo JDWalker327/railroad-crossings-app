@@ -28,7 +28,7 @@ jobs:
         run: node scripts/ios/build-www.js
 
       - name: Install Capacitor and image tools
-        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7 sharp
+        run: npm install --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/ios@7 @capacitor/push-notifications@7 sharp
 
       - name: Add iOS platform
         run: npx cap add ios
@@ -46,6 +46,15 @@ jobs:
 
       - name: Sync web assets into the iOS project
         run: npx cap sync ios
+
+      - name: Enable Push Notifications for the App ID
+        if: ${{ inputs.bootstrap_signing != true }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
+          BUNDLE_ID: com.johnwalker.railroadcrossings
+        run: node scripts/ios/enable-push.js
 
       - name: Build and upload to TestFlight
         if: ${{ inputs.bootstrap_signing != true }}
