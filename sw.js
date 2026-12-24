@@ -1,4 +1,4 @@
-const CACHE_NAME = "railroad-crossings-app-v64";
+const CACHE_NAME = "railroad-crossings-app-v65";
 const APP_SHELL_URLS = [
   "./",
   "./index.html",
@@ -7,6 +7,7 @@ const APP_SHELL_URLS = [
   "./accounts.js",
   "./team-view.js",
   "./alerts.js",
+  "./push.js",
   "./blocked-crossings.js",
   "./planned-closures.js",
   "./past-closures.js",
@@ -102,5 +103,43 @@ self.addEventListener("fetch", (event) => {
       const cachedResponse = await cache.match(request);
       return cachedResponse || Response.error();
     }
+  })());
+});
+
+// Phone notifications (web push) + app icon badge.
+self.addEventListener("push", (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch (e) {}
+  const title = payload.title || "Railroad Crossings";
+  const options = {
+    body: payload.body || "",
+    icon: "./icons/icon-192.png",
+    badge: "./icons/icon-192.png",
+    tag: payload.tag || undefined,
+    renotify: !!payload.tag,
+    data: { url: payload.url || "./" }
+  };
+  event.waitUntil((async () => {
+    await self.registration.showNotification(title, options);
+    if (typeof payload.badgeCount === "number") {
+      try {
+        const setBadge = (self.navigator && self.navigator.setAppBadge) || (self.registration && self.registration.setAppBadge);
+        const clearBadge = (self.navigator && self.navigator.clearAppBadge) || (self.registration && self.registration.clearAppBadge);
+        if (payload.badgeCount > 0 && setBadge) await setBadge.call(self.navigator || self.registration, payload.badgeCount);
+        else if (payload.badgeCount <= 0 && clearBadge) await clearBadge.call(self.navigator || self.registration);
+      } catch (e) {}
+    }
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = (event.notification.data && event.notification.data.url) || "./";
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const c of all) {
+      if ("focus" in c) { try { await c.focus(); } catch (e) {} return; }
+    }
+    await self.clients.openWindow(url);
   })());
 });

@@ -1111,6 +1111,7 @@
       statusText = "Signed in as " + email + ". Your account (" + typeText + ") is waiting for approval \u2014 posting unlocks once an admin approves it.";
     }
     if (statusEl) statusEl.textContent = statusText;
+    if (window.RCPush && window.RCPush.refresh) window.RCPush.refresh();
 
     if (btn) {
       btn.textContent = acct && (acct.status === "approved" || acct.is_admin)

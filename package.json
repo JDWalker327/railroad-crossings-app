@@ -7,6 +7,7 @@
     "test": "node app.test.js"
   },
   "dependencies": {
-    "stripe": "^16.12.0"
+    "stripe": "^16.12.0",
+    "web-push": "^3.6.7"
   }
 }

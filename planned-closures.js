@@ -25,6 +25,7 @@
   var currentNotice = { text: "", subject: "" };
   var near = { items: [], loading: false };
   var notifyTargets = null;
+  var people = null;
 
   function normalizeDot(v) {
     return String(v == null ? "" : v).toUpperCase().replace(/[^A-Z0-9]/g, "");
@@ -92,6 +93,118 @@
       if (btn) btn.textContent = "Account";
     }
     if (text) text.textContent = msg;
+  }
+
+  // ── Assigning a closure to a tech ──
+  function myAccount() {
+    var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
+    return cur && cur.account ? cur.account : null;
+  }
+  function canAssign() {
+    var a = myAccount();
+    return !!(a && (a.is_admin || a.company_lead));
+  }
+  function companyKey(v) {
+    return String(v || "").toLowerCase().replace(/\s+/g, " ").trim()
+      .replace(/[\s,.]+(llc|inc|incorporated|co|company|corp|corporation|ltd|limited)\.?$/, "").trim();
+  }
+  function loadPeople() {
+    if (people) return Promise.resolve(people);
+    var a = myAccount();
+    var key = companyKey(a && a.company);
+    return api("accounts?select=id,email,account_type,status,company,company_lead&order=email.asc&limit=200")
+      .then(function (rows) {
+        people = (Array.isArray(rows) ? rows : []).filter(function (p) {
+          if (!p || p.account_type === "office") return false;
+          if (p.status && p.status !== "approved") return false;
+          if (a && p.id === a.id) return true;
+          return !!key && companyKey(p.company) === key;
+        });
+        return people;
+      }).catch(function () { people = []; return people; });
+  }
+  function assigneeName(id) {
+    var a = myAccount();
+    if (a && a.id === id) return "you";
+    var hit = (people || []).filter(function (p) { return p.id === id; })[0];
+    return hit ? hit.email : "a tech";
+  }
+  function pushNotify(payload) {
+    var ready = window.RCAccounts && typeof window.RCAccounts.token === "function"
+      ? window.RCAccounts.token()
+      : Promise.resolve(null);
+    return ready.then(function (t) {
+      return fetch("/api/send-push", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + (t || "") },
+        body: JSON.stringify(payload)
+      });
+    }).catch(function () { return null; });
+  }
+  function assignClosure(c, person) {
+    var a = myAccount();
+    var now = new Date().toISOString();
+    var body = { assigned_to: person ? person.id : null, assigned_at: person ? now : null, updated_at: now };
+    var msg = document.getElementById("pcFormMsg");
+    return api(TABLE + "?id=eq." + encodeURIComponent(c.id), "PATCH", body, "return=representation")
+      .then(function () {
+        if (!person) return null;
+        return api("closure_alerts?on_conflict=closure_id,account_id", "POST",
+          [{ closure_id: c.id, account_id: person.id, created_by: a ? a.id : null }],
+          "resolution=ignore-duplicates,return=minimal").catch(function () { return null; });
+      })
+      .then(function () {
+        if (person) pushNotify({ type: "assignment", closure_id: c.id, account_id: person.id });
+        if (msg) msg.textContent = person ? "Assigned to " + person.email + ". They were alerted." : "Assignment removed.";
+        return loadClosures();
+      })
+      .catch(function (err) {
+        var m = err && err.message ? err.message : String(err);
+        if (/42703/i.test(m)) m = "Assignment needs one more database update \u2014 run supabase/migrations/20261249_closure_assignment.sql in the Supabase SQL editor.";
+        if (msg) msg.textContent = "Could not assign: " + m;
+      });
+  }
+  function openAssignPanel(c, row) {
+    var old = document.getElementById("pcAssignPanel");
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var panel = document.createElement("div");
+    panel.id = "pcAssignPanel";
+    panel.className = "rpc-assign";
+    var note = document.createElement("div");
+    note.className = "rpc-assign-note";
+    note.textContent = "Assign this closure to a tech at your company. They get an alert in the app and a phone notification.";
+    panel.appendChild(note);
+    loadPeople().then(function (list) {
+      if (!list.length) {
+        var none = document.createElement("div");
+        none.className = "rpc-assign-note";
+        none.textContent = "No techs found at your company yet.";
+        panel.appendChild(none);
+      }
+      list.forEach(function (p) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "rbc-btn-small";
+        b.textContent = p.email;
+        b.addEventListener("click", function () {
+          if (panel.parentNode) panel.parentNode.removeChild(panel);
+          assignClosure(c, p);
+        });
+        panel.appendChild(b);
+      });
+      if (c.assigned_to) {
+        var un = document.createElement("button");
+        un.type = "button";
+        un.className = "rbc-btn-small";
+        un.textContent = "Remove assignment";
+        un.addEventListener("click", function () {
+          if (panel.parentNode) panel.parentNode.removeChild(panel);
+          assignClosure(c, null);
+        });
+        panel.appendChild(un);
+      }
+    });
+    if (row && row.parentNode) row.parentNode.insertBefore(panel, row.nextSibling);
   }
 
   // ── Alert targets (who gets flagged when you post) ──
@@ -915,6 +1028,7 @@
           : Promise.resolve(null);
         resetForm();
         if (saved) showNotice(closureNotice(saved), closureSubject(saved), "Closure notice");
+        if (saved) pushNotify({ type: "closure", closure_id: saved.id });
         return alerting.then(function () {
           if (msg) {
             if (alertErr) msg.textContent = "Closure posted, but the alerts could not be sent: " + alertErr;
@@ -979,6 +1093,7 @@
       listEl.appendChild(p);
       return;
     }
+    if (canAssign() && !people) loadPeople().then(function () { renderList(); });
     var visible = closures.filter(function (c) { return stateOf(c) !== "cancelled"; });
     if (!visible.length) {
       var empty = document.createElement("p");
@@ -1017,6 +1132,12 @@
         tcpEl.textContent = tcpLine(c.tcp);
         infoWrap.appendChild(tcpEl);
       }
+      if (c.assigned_to) {
+        var asgEl = document.createElement("div");
+        asgEl.className = "rpc-assigned";
+        asgEl.textContent = "Assigned: " + assigneeName(c.assigned_to);
+        infoWrap.appendChild(asgEl);
+      }
       row.appendChild(infoWrap);
       var actions = document.createElement("div");
       actions.className = "rpc-row-actions";
@@ -1027,6 +1148,9 @@
         if (canPost()) {
           actions.appendChild(makeActionBtn("Mark reopened", function () { markReopened(c); }));
           actions.appendChild(makeActionBtn("Cancel", function () { cancelClosure(c); }));
+        }
+        if (canAssign()) {
+          actions.appendChild(makeActionBtn(c.assigned_to ? "Reassign" : "Assign tech", function () { openAssignPanel(c, row); }));
         }
       }
       row.appendChild(actions);
@@ -1301,7 +1425,7 @@
       if (window.RCAccounts && window.RCAccounts.open) window.RCAccounts.open();
     });
     if (window.RCAccounts && window.RCAccounts.onChange) {
-      window.RCAccounts.onChange(function () { notifyTargets = null; renderPostGate(); renderList(); });
+      window.RCAccounts.onChange(function () { notifyTargets = null; people = null; renderPostGate(); renderList(); });
     }
     renderPostGate();
   }
@@ -1318,6 +1442,9 @@
   function start() {
     wire();
     loadClosures();
+    try {
+      if (new URLSearchParams(window.location.search).get("pc") === "1") openModal();
+    } catch (e) {}
     setInterval(function () { if (!document.hidden) loadClosures(); }, POLL_MS);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) loadClosures(); });
   }
