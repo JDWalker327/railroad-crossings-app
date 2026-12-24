@@ -366,6 +366,17 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
         <label for="pcDetour">Detour</label>
         <textarea id="pcDetour" rows="3" maxlength="400" placeholder="e.g. Detour via LA 424 to Main St"></textarea>
         <button id="pcMapBtn" class="rpc-map-btn" type="button" hidden>🗺 Draw detour on map</button>
+        <fieldset class="rpc-tcp" id="pcTcp">
+          <legend>Traffic control plan (TCP)</legend>
+          <p class="rpc-hint">Most road officials require a traffic control plan with a road closure. Check what will be in place and add the agency's form number or any other details.</p>
+          <label class="rpc-tcp-item"><input type="checkbox" id="pcTcpSigns"> Road closed and detour signs posted</label>
+          <label class="rpc-tcp-item"><input type="checkbox" id="pcTcpBarricades"> Barricades and warning devices in place</label>
+          <label class="rpc-tcp-item"><input type="checkbox" id="pcTcpFlaggers"> Flaggers / traffic control on site</label>
+          <label class="rpc-tcp-item"><input type="checkbox" id="pcTcpDetour"> Detour route marked and posted</label>
+          <label class="rpc-tcp-item"><input type="checkbox" id="pcTcpEmergency"> Emergency vehicle access maintained</label>
+          <label for="pcTcpNotes">TCP notes (optional)</label>
+          <textarea id="pcTcpNotes" rows="2" maxlength="300" placeholder="e.g. signs per MUTCD TA-10, flaggers 7am-5pm, county TCP form #12"></textarea>
+        </fieldset>
         <label for="pcContactName">Contact name (optional)</label>
         <input id="pcContactName" type="text" maxlength="80" placeholder="e.g. J. Smith, Track Source">
         <label for="pcContactPhone">Contact phone (optional)</label>

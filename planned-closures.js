@@ -720,6 +720,11 @@
     lines.push("Closure begins: " + fmtDateTime(c.closure_start));
     lines.push("Expected to reopen: " + fmtDateTime(c.closure_end) + " (about " + fmtDuration(c) + ")");
     lines.push("Detour: " + (c.detour || "Follow posted detour signs"));
+    if (c.tcp) {
+      var tcpItems = Array.isArray(c.tcp.items) ? c.tcp.items : [];
+      if (tcpItems.length) lines.push("Traffic control plan (TCP): " + tcpItems.join("; "));
+      if (c.tcp.notes) lines.push("TCP notes: " + c.tcp.notes);
+    }
     if (isState) lines.push("Permit status: " + permitLabel(c.permit_status));
     if (c.notified_at) {
       lines.push((isState ? "State highway department notified: " : "County official notified: ") + fmtDate(c.notified_at));
@@ -780,6 +785,28 @@
     var v = el ? String(el.value || "").trim() : "";
     return v ? v.slice(0, max) : null;
   }
+  var TCP_ITEMS = [
+    ["pcTcpSigns", "Road closed and detour signs posted"],
+    ["pcTcpBarricades", "Barricades and warning devices in place"],
+    ["pcTcpFlaggers", "Flaggers / traffic control on site"],
+    ["pcTcpDetour", "Detour route marked and posted"],
+    ["pcTcpEmergency", "Emergency vehicle access maintained"]
+  ];
+  function readTcp() {
+    var items = [];
+    TCP_ITEMS.forEach(function (it) {
+      var el = document.getElementById(it[0]);
+      if (el && el.checked) items.push(it[1]);
+    });
+    var notes = trimVal("pcTcpNotes", 300);
+    if (!items.length && !notes) return null;
+    return { items: items, notes: notes || "" };
+  }
+  function tcpLine(tcp) {
+    if (!tcp) return "";
+    var n = Array.isArray(tcp.items) ? tcp.items.length : 0;
+    return "TCP: " + n + " of " + TCP_ITEMS.length + " items" + (tcp.notes ? " \u2014 " + tcp.notes : "");
+  }
   function growDetour() {
     var el = document.getElementById("pcDetour");
     if (!el || el.tagName !== "TEXTAREA") return;
@@ -792,6 +819,12 @@
       if (el) el.value = "";
     });
     growDetour();
+    var tcpNotes = document.getElementById("pcTcpNotes");
+    if (tcpNotes) tcpNotes.value = "";
+    TCP_ITEMS.forEach(function (it) {
+      var el = document.getElementById(it[0]);
+      if (el) el.checked = false;
+    });
     var typeEl = document.getElementById("pcRoadType");
     if (typeEl) typeEl.value = "";
     roadTypeAuto = true;
@@ -863,6 +896,8 @@
         status: "active",
         device_id: getDeviceId()
       };
+      var tcp = readTcp();
+      if (tcp) row.tcp = tcp;
       return api(TABLE + "?select=*", "POST", [row], "return=representation").then(function (rows) {
         var saved = rows && rows[0] ? rows[0] : null;
         var curAcct = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
@@ -893,6 +928,7 @@
       var m = err && err.message ? err.message : String(err);
       if (/does not exist|42P01/i.test(m)) m = "Closures are not set up yet. Run supabase/migrations/20261220_planned_closures.sql in the Supabase SQL editor.";
       if (/row-level security|42501/i.test(m)) m = "Only approved closure companies and state or county agencies can post closures.";
+      if (/42703/i.test(m) && /tcp/i.test(m)) m = "The TCP section needs one more database update \u2014 run supabase/migrations/20261248_tcp.sql in the Supabase SQL editor.";
       if (msg) msg.textContent = "Could not post closure: " + m;
     });
   }
@@ -975,6 +1011,12 @@
       infoWrap.appendChild(title);
       infoWrap.appendChild(meta);
       infoWrap.appendChild(sub);
+      if (c.tcp) {
+        var tcpEl = document.createElement("div");
+        tcpEl.className = "rpc-tcp-summary";
+        tcpEl.textContent = tcpLine(c.tcp);
+        infoWrap.appendChild(tcpEl);
+      }
       row.appendChild(infoWrap);
       var actions = document.createElement("div");
       actions.className = "rpc-row-actions";

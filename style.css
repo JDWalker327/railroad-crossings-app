@@ -1099,6 +1099,11 @@ body.map-modal-open {
 .rpc-map-closure-legend { color: #b45309; font-weight: 700; }
 
 /* ── Detour map picker ── */
+.rpc-tcp { border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 12px 10px; margin: 12px 0 4px; }
+.rpc-tcp legend { font-size: 14px; font-weight: 700; color: #0f172a; padding: 0 6px; }
+#pcForm label.rpc-tcp-item { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; font-weight: 500; color: #1e293b; margin-top: 6px; cursor: pointer; }
+#pcForm label.rpc-tcp-item input[type="checkbox"] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: #b45309; }
+.rpc-tcp-summary { font-size: 12px; color: #166534; font-weight: 600; margin-top: 3px; }
 .rpc-map-btn { margin-top: 6px; width: 100%; padding: 9px; border: 1px dashed #b45309; border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: 14px; font-weight: 600; cursor: pointer; }
 #pcMapOverlay { position: fixed; inset: 0; z-index: 100000; background: rgba(15, 23, 42, .72); display: flex; align-items: stretch; justify-content: center; padding: 12px; box-sizing: border-box; }
 .rpc-map-panel { background: #fff; border-radius: 12px; width: 100%; max-width: 760px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
