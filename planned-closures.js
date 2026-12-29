@@ -100,24 +100,32 @@
     var cur = window.RCAccounts && window.RCAccounts.current ? window.RCAccounts.current() : null;
     return cur && cur.account ? cur.account : null;
   }
+  // Assigning a tech is only for the Track Source lead.
+  var TECH_LEAD_EMAIL = "tracksourcellc@gmail.com";
+  var TECH_COMPANY = "Track Source";
   function canAssign() {
     var a = myAccount();
-    return !!(a && (a.is_admin || a.company_lead));
+    if (!a) return false;
+    return String(a.email || "").toLowerCase() === TECH_LEAD_EMAIL;
   }
   function companyKey(v) {
     return String(v || "").toLowerCase().replace(/\s+/g, " ").trim()
       .replace(/[\s,.]+(llc|inc|incorporated|co|company|corp|corporation|ltd|limited)\.?$/, "").trim();
   }
+  function techCompanyKey() {
+    var a = myAccount();
+    return companyKey(a && a.company) || companyKey(TECH_COMPANY);
+  }
   function loadPeople() {
     if (people) return Promise.resolve(people);
     var a = myAccount();
-    var key = companyKey(a && a.company);
+    var key = techCompanyKey();
     return api("accounts?select=id,email,account_type,status,company,company_lead&order=email.asc&limit=200")
       .then(function (rows) {
         people = (Array.isArray(rows) ? rows : []).filter(function (p) {
           if (!p || p.account_type === "office") return false;
           if (p.status && p.status !== "approved") return false;
-          if (a && p.id === a.id) return true;
+          if (a && p.id === a.id) return false;
           return !!key && companyKey(p.company) === key;
         });
         return people;
@@ -172,13 +180,13 @@
     panel.className = "rpc-assign";
     var note = document.createElement("div");
     note.className = "rpc-assign-note";
-    note.textContent = "Assign this closure to a tech at your company. They get an alert in the app and a phone notification.";
+    note.textContent = "Assign this closure to a tech at Track Source. They get an alert in the app and a phone notification.";
     panel.appendChild(note);
     loadPeople().then(function (list) {
       if (!list.length) {
         var none = document.createElement("div");
         none.className = "rpc-assign-note";
-        none.textContent = "No techs found at your company yet.";
+        none.textContent = "No Track Source techs found yet. Make sure each tech's account has the company set to Track Source.";
         panel.appendChild(none);
       }
       list.forEach(function (p) {
